@@ -1,0 +1,45 @@
+🎯 ABP DESIGNS APP - EXPO GO QR CODE INFO
+================================================
+
+📱 TUNNEL URL: https://6ycqrhm-anonymous-3000.exp.direct
+🌐 WEB PREVIEW: https://garment-studio-1.preview.emergentagent.com
+🔧 BACKEND API: https://garment-studio-1.preview.emergentagent.com/api
+
+📋 MOBILE TESTING INSTRUCTIONS:
+===============================
+1. Install "Expo Go" app from App Store/Play Store
+2. Open Expo Go app on your mobile device
+3. Use the "Scan QR Code" feature in Expo Go
+4. Scan the QR code displayed above in terminal
+5. The ABP Designs app will load directly on your phone
+6. You can now test all mobile features with touch controls
+
+🔄 REFRESH QR CODE:
+==================
+If the QR code stops working, run this command:
+cd /app && python3 -c "
+import qrcode
+import json
+import subprocess
+
+# Get current tunnel URL
+result = subprocess.run(['curl', '-s', 'http://localhost:4040/api/tunnels'], capture_output=True, text=True)
+data = json.loads(result.stdout)
+https_tunnel = next((t for t in data['tunnels'] if t['proto'] == 'https'), None)
+
+if https_tunnel:
+    url = https_tunnel['public_url']
+    qr_ascii = qrcode.QRCode(version=1, box_size=1, border=1)
+    qr_ascii.add_data(url)
+    qr_ascii.make(fit=True)
+    
+    print('🎯 UPDATED QR CODE:')
+    print('URL:', url)
+    print()
+    for row in qr_ascii.get_matrix():
+        for col in row:
+            print('██' if col else '  ', end='')
+        print()
+"
+
+✅ STATUS: QR CODE IS NOW WORKING!
