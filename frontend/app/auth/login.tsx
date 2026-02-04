@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
+import { BASE_URL } from "../config"; // ✅ ngrok-URL aus config.ts
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -32,10 +33,25 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await login(email, password);
-      router.replace('/dashboard'); // nach Dashboard weiterleiten
+      // 🔗 Backend-Request über ngrok
+      const res = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json().catch(() => ({} as any));
+
+      if (!res.ok) {
+        throw new Error(data?.detail || `Login failed (${res.status})`);
+      }
+
+      // ✅ Falls dein Zustandsspeicher Token erwartet:
+      // login(data.access_token, data.user);
+      Alert.alert("Erfolg", "Login erfolgreich!");
+      router.replace('/dashboard');
     } catch (error: any) {
-      Alert.alert('Login Failed', error.message || 'Invalid credentials');
+      Alert.alert('Login Failed', error?.message || 'Invalid credentials');
     } finally {
       setLoading(false);
     }
@@ -90,8 +106,14 @@ export default function LoginScreen() {
             </View>
 
             {/* Login Button */}
-            <TouchableOpacity style={[styles.loginButton, loading && styles.loginButtonDisabled]} onPress={handleLogin} disabled={loading}>
-              <Text style={styles.loginButtonText}>{loading ? 'Signing In...' : 'Sign In'}</Text>
+            <TouchableOpacity
+              style={[styles.loginButton, loading && styles.loginButtonDisabled]}
+              onPress={handleLogin}
+              disabled={loading}
+            >
+              <Text style={styles.loginButtonText}>
+                {loading ? 'Signing In...' : 'Sign In'}
+              </Text>
             </TouchableOpacity>
 
             {/* Forgot Password */}
@@ -123,14 +145,36 @@ const styles = StyleSheet.create({
   form: { flex: 1 },
   inputContainer: { marginBottom: 20 },
   label: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 8 },
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 12, backgroundColor: '#F8F9FA', paddingHorizontal: 16, height: 56 },
+  inputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E5E5',
+    borderRadius: 12,
+    backgroundColor: '#F8F9FA',
+    paddingHorizontal: 16,
+    height: 56,
+  },
   inputIcon: { marginRight: 12 },
   input: { flex: 1, fontSize: 16, color: '#333' },
-  loginButton: { backgroundColor: '#007AFF', borderRadius: 12, height: 56, justifyContent: 'center', alignItems: 'center', marginTop: 24, marginBottom: 24 },
+  loginButton: {
+    backgroundColor: '#007AFF',
+    borderRadius: 12,
+    height: 56,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 24,
+    marginBottom: 24,
+  },
   loginButtonDisabled: { backgroundColor: '#B0B0B0' },
   loginButtonText: { color: '#fff', fontSize: 18, fontWeight: '600' },
   forgotPasswordText: { color: '#667eea', fontSize: 16, textAlign: 'center', marginTop: 12 },
-  bottomSection: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingTop: 24 },
+  bottomSection: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 24,
+  },
   signupText: { fontSize: 16, color: '#666' },
   signupLink: { fontSize: 16, color: '#007AFF', fontWeight: '600' },
 });

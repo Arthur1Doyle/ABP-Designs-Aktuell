@@ -2,9 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-// Hier die IP deines Servers eintragen, wie in server.py
-const API_BASE_URL = 'http://192.168.178.77:8001';
+import { BASE_URL as API_BASE_URL } from '../app/config'; // zentrale API-URL (z. B. ngrok-Link)
 
 interface User {
   email: string;
@@ -26,7 +24,7 @@ interface AuthState {
     full_name: string;
     preferred_gender: 'male' | 'female';
   }) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   checkAuthStatus: () => Promise<void>;
 }
 
@@ -38,6 +36,7 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
       isLoading: false,
 
+      // ---------- LOGIN ----------
       login: async (email, password) => {
         set({ isLoading: true });
         try {
@@ -50,21 +49,31 @@ export const useAuthStore = create<AuthState>()(
           const data = await response.json();
           if (!response.ok) throw new Error(data.detail || 'Login failed');
 
+          // ✅ Token & Zustand setzen
           set({
-            user: data.user,
             token: data.access_token,
             isAuthenticated: true,
             isLoading: false,
           });
 
+          // ✅ Prüfen, ob das Backend user mitsendet
+          if (data.user) {
+            set({ user: data.user });
+            await AsyncStorage.setItem('user', JSON.stringify(data.user));
+          } else {
+            // Wenn kein user mitkommt → /me nachladen
+            await get().checkAuthStatus();
+          }
+
+          // ✅ Token speichern
           await AsyncStorage.setItem('access_token', data.access_token);
-          await AsyncStorage.setItem('user', JSON.stringify(data.user));
         } catch (error) {
           set({ isLoading: false });
           throw error;
         }
       },
 
+      // ---------- REGISTER ----------
       register: async (userData) => {
         set({ isLoading: true });
         try {
@@ -92,12 +101,14 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
+      // ---------- LOGOUT ----------
       logout: async () => {
         set({ user: null, token: null, isAuthenticated: false });
         await AsyncStorage.removeItem('access_token');
         await AsyncStorage.removeItem('user');
       },
 
+      // ---------- CHECK AUTH ----------
       checkAuthStatus: async () => {
         const token = await AsyncStorage.getItem('access_token');
         if (!token) return;
@@ -105,13 +116,13 @@ export const useAuthStore = create<AuthState>()(
         try {
           const response = await fetch(`${API_BASE_URL}/api/auth/me?token=${token}`);
           if (!response.ok) {
-            get().logout();
+            await get().logout();
             return;
           }
           const user = await response.json();
           set({ user, isAuthenticated: true });
         } catch {
-          get().logout();
+          await get().logout();
         }
       },
     }),

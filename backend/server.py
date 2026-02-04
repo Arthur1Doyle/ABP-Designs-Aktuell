@@ -27,7 +27,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+@app.on_event("startup")
+def _print_routes():
+    print("ROUTES:", [r.path for r in app.router.routes])
 
+@app.get("/")
+def root():
+    return {"message": "Backend ok"}
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 # Models
 class RegisterModel(BaseModel):
     email: EmailStr
