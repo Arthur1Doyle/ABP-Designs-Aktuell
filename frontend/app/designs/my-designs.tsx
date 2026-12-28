@@ -13,9 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
-import Constants from 'expo-constants';
-
-const API_BASE_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL;
+import { ApiError, apiRequest } from '../../lib/apiClient';
 
 interface Design {
   id: string;
@@ -59,20 +57,13 @@ export default function MyDesigns() {
     if (!token) return;
     
     try {
-      const response = await fetch(`${API_BASE_URL}/api/designs`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setDesigns(data);
-      } else {
-        Alert.alert('Error', 'Failed to load designs');
-      }
+      const data = await apiRequest<Design[]>('/api/designs');
+      setDesigns(data);
     } catch (error) {
-      Alert.alert('Error', 'Network error. Please try again.');
+      Alert.alert(
+        'Error',
+        error instanceof ApiError ? error.message : 'Network error. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -101,21 +92,17 @@ export default function MyDesigns() {
 
   const deleteDesign = async (designId: string) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/designs/${designId}`, {
+      await apiRequest(`/api/designs/${designId}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
       });
 
-      if (response.ok) {
-        setDesigns(prev => prev.filter(design => design.id !== designId));
-        Alert.alert('Success', 'Design deleted successfully');
-      } else {
-        Alert.alert('Error', 'Failed to delete design');
-      }
+      setDesigns(prev => prev.filter(design => design.id !== designId));
+      Alert.alert('Success', 'Design deleted successfully');
     } catch (error) {
-      Alert.alert('Error', 'Network error. Please try again.');
+      Alert.alert(
+        'Error',
+        error instanceof ApiError ? error.message : 'Network error. Please try again.'
+      );
     }
   };
 
@@ -128,7 +115,7 @@ export default function MyDesigns() {
 📁 Collection: "designs"
 🔒 User ID: ${user?.id}
 📍 Server: FastAPI Backend
-🌐 URL: ${API_BASE_URL}
+🌐 URL: EXPO_PUBLIC_BACKEND_URL
 
 Each design includes:
 • Basic info (name, description)
@@ -236,13 +223,6 @@ Total designs: ${designs.length}`,
         <Text style={styles.dateText}>
           Created: {formatDate(design.created_at)}
         </Text>
-        <TouchableOpacity
-          style={styles.editButton}
-          onPress={() => router.push(`/design/edit/${design.id}`)}
-        >
-          <Ionicons name="create-outline" size={16} color="#007AFF" />
-          <Text style={styles.editButtonText}>Edit</Text>
-        </TouchableOpacity>
       </View>
     </View>
   );
@@ -486,20 +466,6 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 12,
     color: '#666',
-  },
-  editButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: '#F0F8FF',
-    borderRadius: 8,
-  },
-  editButtonText: {
-    fontSize: 14,
-    color: '#007AFF',
-    fontWeight: '500',
   },
   emptyState: {
     alignItems: 'center',

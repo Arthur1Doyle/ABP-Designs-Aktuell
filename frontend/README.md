@@ -10,7 +10,9 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Configure the backend URL in `.env` using `EXPO_PUBLIC_BACKEND_URL`. The backend must allow the local web origins in `backend/.env` via `CORS_ORIGINS`.
+
+3. Start the app
 
    ```bash
    npx expo start
@@ -22,6 +24,8 @@ In the output, you'll find options to open the app in a
 - [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
 - [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
 - [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+
+On native platforms, authentication tokens are stored with Expo SecureStore. On web, tokens remain in memory for the current session.
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 

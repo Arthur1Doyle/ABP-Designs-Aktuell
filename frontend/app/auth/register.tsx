@@ -14,22 +14,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { BASE_URL } from '../config'; // <-- ngrok-URL zentral
+import { useAuthStore } from '../../store/authStore';
 
-// ---------- Types ----------
 type Gender = 'male' | 'female';
 
-type RegisterFormData = {
+interface RegisterFormData {
   email: string;
   username: string;
   password: string;
   confirmPassword: string;
   full_name: string;
   preferred_gender: Gender;
-};
+}
 
 export default function RegisterScreen() {
-  // ---------- State ----------
   const [formData, setFormData] = useState<RegisterFormData>({
     email: '',
     username: '',
@@ -41,14 +39,13 @@ export default function RegisterScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { register } = useAuthStore();
 
-  // Typsichere Update-Funktion
   const updateFormData = <K extends keyof RegisterFormData>(
     field: K,
     value: RegisterFormData[K]
   ) => setFormData(prev => ({ ...prev, [field]: value }));
 
-  // ---------- Handlers ----------
   const handleRegister = async () => {
     const { email, username, password, confirmPassword, full_name, preferred_gender } = formData;
 
@@ -69,33 +66,18 @@ export default function RegisterScreen() {
 
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          username,
-          password,
-          full_name,
-          preferred_gender,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({} as any));
-      if (!res.ok) {
-        throw new Error(data?.detail || `Registration failed (${res.status})`);
-      }
-
-      Alert.alert('Success', 'Registration successful!');
-      router.replace('/auth/login'); // oder '/dashboard'
-    } catch (error: any) {
-      Alert.alert('Registration Failed', error?.message || 'Please try again');
+      await register({ email, username, password, full_name, preferred_gender });
+      router.replace('/dashboard');
+    } catch (error) {
+      Alert.alert(
+        'Registration Failed',
+        error instanceof Error ? error.message : 'Please try again'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // ---------- UI ----------
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView

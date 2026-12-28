@@ -8,7 +8,6 @@ import {
   StatusBar,
   Dimensions,
   ScrollView,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient'; // ✅ richtig für Expo
@@ -142,41 +141,12 @@ export default function WelcomeScreen() {
               </View>
             </View>
 
-            {/* Mobile QR Code Section */}
+            {/* Mobile testing */}
             <View style={styles.qrSection}>
-              <Text style={styles.qrTitle}>📱 Test on Mobile</Text>
+              <Text style={styles.qrTitle}>Test on Mobile</Text>
               <Text style={styles.qrDescription}>
-                Scan with Expo Go app to test ABP Designs on your phone
+                Start Expo from the frontend folder and scan the development QR code shown in the terminal.
               </Text>
-              <View style={styles.qrContainer}>
-                <View style={styles.qrCodeBox}>
-                  <Image
-                    source={{ uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAXIAAAFyAQAAAADAX2ykAAACkUlEQVR4nO2azW3cMBBG34QCfJQAF7A70I04BTgdJCWkJLiEuASlhJSQkuASlA7iFnYJcQlxB04HdgdJB0kJKSEuIS4h7iBuIe4gbiHuIG4hbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4gbiHuIG4h7iBuIe4g' }}
-                    style={styles.qrCodeImage}
-                    resizeMode="contain"
-                  />
-                </View>
-                <Text style={styles.qrUrl}>
-                  Scan with Expo Go app
-                </Text>
-                <Text style={styles.qrUrlSmall}>
-                  URL: https://6ycqrhm-anonymous-3000.exp.direct
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.qrInstructionsButton}
-                onPress={() => {
-                  alert('Instructions:\n\n1. Install Expo Go app from App Store/Play Store\n2. Open Expo Go and tap "Scan QR Code"\n3. Point camera at QR code above\n4. ABP Designs will load on your phone!\n\nOR manually enter URL:\nhttps://6ycqrhm-anonymous-3000.exp.direct');
-                }}
-              >
-                <LinearGradient
-                  colors={['#FF6B6B', '#FF5252']}
-                  style={styles.instructionsGradient}
-                >
-                  <Ionicons name="information-circle" size={20} color="#fff" />
-                  <Text style={styles.instructionsText}>How to Use QR Code</Text>
-                </LinearGradient>
-              </TouchableOpacity>
             </View>
 
             {/* Community Section */}
@@ -537,75 +507,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     textAlign: 'center',
     marginBottom: 8,
-    textShadowColor: 'rgba(0, 0, 0, 0.5)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
   },
   qrDescription: {
     fontSize: 16,
     color: 'rgba(255, 255, 255, 0.8)',
     textAlign: 'center',
-    marginBottom: 20,
-    textShadowColor: 'rgba(0, 0, 0, 0.5)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
   },
-  qrContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  qrCodeBox: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qrCodeImage: {
-    width: 200,
-    height: 200,
-  },
-  qrUrl: {
-    fontSize: 14,
-    color: '#333',
-    textAlign: 'center',
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-  qrUrlSmall: {
-    fontSize: 11,
-    color: '#666',
-    textAlign: 'center',
-    fontFamily: 'monospace',
-  },
-  qrInstructionsButton: {
-    borderRadius: 25,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  instructionsGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  instructionsText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
-  },
+
 });

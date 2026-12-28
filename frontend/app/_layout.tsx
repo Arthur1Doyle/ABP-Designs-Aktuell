@@ -7,7 +7,9 @@ export default function RootLayout() {
   const { checkAuthStatus } = useAuthStore();
 
   useEffect(() => {
-    checkAuthStatus();
+    checkAuthStatus().catch(error => {
+      console.error('Unable to restore authentication state:', error);
+    });
   }, []);
 
   return (

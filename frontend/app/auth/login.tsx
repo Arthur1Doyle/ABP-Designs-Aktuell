@@ -15,15 +15,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
-import { BASE_URL } from "../config"; // ✅ ngrok-URL aus config.ts
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
 
-  const { login } = useAuthStore();
+  const { login, isLoading } = useAuthStore();
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -31,29 +29,14 @@ export default function LoginScreen() {
       return;
     }
 
-    setLoading(true);
     try {
-      // 🔗 Backend-Request über ngrok
-      const res = await fetch(`${BASE_URL}/api/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await res.json().catch(() => ({} as any));
-
-      if (!res.ok) {
-        throw new Error(data?.detail || `Login failed (${res.status})`);
-      }
-
-      // ✅ Falls dein Zustandsspeicher Token erwartet:
-      // login(data.access_token, data.user);
-      Alert.alert("Erfolg", "Login erfolgreich!");
+      await login(email, password);
       router.replace('/dashboard');
-    } catch (error: any) {
-      Alert.alert('Login Failed', error?.message || 'Invalid credentials');
-    } finally {
-      setLoading(false);
+    } catch (error) {
+      Alert.alert(
+        'Login Failed',
+        error instanceof Error ? error.message : 'Invalid credentials'
+      );
     }
   };
 
@@ -107,12 +90,12 @@ export default function LoginScreen() {
 
             {/* Login Button */}
             <TouchableOpacity
-              style={[styles.loginButton, loading && styles.loginButtonDisabled]}
+              style={[styles.loginButton, isLoading && styles.loginButtonDisabled]}
               onPress={handleLogin}
-              disabled={loading}
+              disabled={isLoading}
             >
               <Text style={styles.loginButtonText}>
-                {loading ? 'Signing In...' : 'Sign In'}
+                {isLoading ? 'Signing In...' : 'Sign In'}
               </Text>
             </TouchableOpacity>
 

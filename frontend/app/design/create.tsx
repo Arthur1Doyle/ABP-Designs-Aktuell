@@ -16,10 +16,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { LinearGradient } from 'expo-linear-gradient';
-import Constants from 'expo-constants';
+import { ApiError, apiRequest } from '../../lib/apiClient';
 
 const { width } = Dimensions.get('window');
-const API_BASE_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL;
 
 const fabricTypes = [
   { value: 'cotton', label: 'Cotton', icon: 'leaf-outline' },
@@ -46,7 +45,7 @@ const colorOptions = [
 ];
 
 export default function CreateDesign() {
-  const { user, token } = useAuthStore();
+  const { user } = useAuthStore();
   const [loading, setLoading] = useState(false);
 
   const [designData, setDesignData] = useState({
@@ -80,31 +79,25 @@ export default function CreateDesign() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/designs`, {
+      const result = await apiRequest<{ id: string }>('/api/designs', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(designData),
       });
 
-      const result = await response.json();
-
-      if (response.ok) {
-        Alert.alert(
-          'Success! 🎉', 
-          `Your design "${designData.name}" has been saved to MongoDB!\n\nDesign ID: ${result.id}\nStored in: designs collection\nUser: ${user?.username}`,
-          [
-            { text: 'View My Designs', onPress: () => router.push('/designs/my-designs') },
-            { text: 'Create Another', onPress: () => resetForm() },
-          ]
-        );
-      } else {
-        Alert.alert('Error', result.detail || 'Failed to create design');
-      }
+      Alert.alert(
+        'Success! 🎉',
+        `Your design "${designData.name}" has been saved to MongoDB!\n\nDesign ID: ${result.id}\nStored in: designs collection\nUser: ${user?.username}`,
+        [
+          { text: 'View My Designs', onPress: () => router.push('/designs/my-designs') },
+          { text: 'Create Another', onPress: () => resetForm() },
+        ]
+      );
     } catch (error) {
-      Alert.alert('Error', 'Network error. Please try again.');
+      Alert.alert(
+        'Error',
+        error instanceof ApiError ? error.message : 'Network error. Please try again.'
+      );
     } finally {
       setLoading(false);
     }

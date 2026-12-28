@@ -1,12 +1,21 @@
-// authStore.ts
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BASE_URL as API_BASE_URL } from '../app/config'; // zentrale API-URL (z. B. ngrok-Link)
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { apiRequest, ApiError, configureApiAuth } from '../lib/apiClient';
 
-interface User {
+export interface User {
   email: string;
   username: string;
+  full_name: string;
+  preferred_gender: 'male' | 'female';
+  id?: string;
+  avatar?: string;
+}
+
+interface RegistrationData {
+  email: string;
+  username: string;
+  password: string;
   full_name: string;
   preferred_gender: 'male' | 'female';
 }
@@ -17,118 +26,152 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: {
-    email: string;
-    username: string;
-    password: string;
-    full_name: string;
-    preferred_gender: 'male' | 'female';
-  }) => Promise<void>;
+  register: (data: RegistrationData) => Promise<void>;
   logout: () => Promise<void>;
   checkAuthStatus: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
-      user: null,
-      token: null,
-      isAuthenticated: false,
-      isLoading: false,
+interface AuthResponse {
+  access_token: string;
+  user: User;
+}
 
-      // ---------- LOGIN ----------
-      login: async (email, password) => {
-        set({ isLoading: true });
-        try {
-          const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password }),
-          });
+function isUser(value: unknown): value is User {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
 
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.detail || 'Login failed');
+  const user = value as Record<string, unknown>;
+  return (
+    typeof user.email === 'string' &&
+    user.email.length > 0 &&
+    typeof user.username === 'string' &&
+    user.username.length > 0 &&
+    typeof user.full_name === 'string' &&
+    user.full_name.length > 0 &&
+    (user.preferred_gender === 'male' || user.preferred_gender === 'female')
+  );
+}
 
-          // ✅ Token & Zustand setzen
-          set({
-            token: data.access_token,
-            isAuthenticated: true,
-            isLoading: false,
-          });
+function parseAuthResponse(value: unknown): AuthResponse {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('The server returned an invalid authentication response.');
+  }
 
-          // ✅ Prüfen, ob das Backend user mitsendet
-          if (data.user) {
-            set({ user: data.user });
-            await AsyncStorage.setItem('user', JSON.stringify(data.user));
-          } else {
-            // Wenn kein user mitkommt → /me nachladen
-            await get().checkAuthStatus();
-          }
+  const response = value as Record<string, unknown>;
+  if (
+    typeof response.access_token !== 'string' ||
+    !response.access_token ||
+    !isUser(response.user)
+  ) {
+    throw new Error('The server returned an invalid authentication response.');
+  }
 
-          // ✅ Token speichern
-          await AsyncStorage.setItem('access_token', data.access_token);
-        } catch (error) {
-          set({ isLoading: false });
-          throw error;
-        }
-      },
+  return { access_token: response.access_token, user: response.user };
+}
 
-      // ---------- REGISTER ----------
-      register: async (userData) => {
-        set({ isLoading: true });
-        try {
-          const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(userData),
-          });
+async function readStoredToken() {
+  return Platform.OS === 'web' ? null : SecureStore.getItemAsync('access_token');
+}
 
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.detail || 'Registration failed');
+async function storeToken(token: string) {
+  if (Platform.OS !== 'web') {
+    await SecureStore.setItemAsync('access_token', token);
+  }
+}
 
-          set({
-            user: data.user,
-            token: data.access_token,
-            isAuthenticated: true,
-            isLoading: false,
-          });
+async function removeStoredToken() {
+  if (Platform.OS !== 'web') {
+    await SecureStore.deleteItemAsync('access_token');
+  }
+}
 
-          await AsyncStorage.setItem('access_token', data.access_token);
-          await AsyncStorage.setItem('user', JSON.stringify(data.user));
-        } catch (error) {
-          set({ isLoading: false });
-          throw error;
-        }
-      },
+async function verifyToken(token: string) {
+  const user: unknown = await apiRequest('/api/auth/me', { token });
+  if (!isUser(user)) {
+    throw new Error('The server returned an invalid user profile.');
+  }
+  return user;
+}
 
-      // ---------- LOGOUT ----------
-      logout: async () => {
-        set({ user: null, token: null, isAuthenticated: false });
-        await AsyncStorage.removeItem('access_token');
-        await AsyncStorage.removeItem('user');
-      },
+export const useAuthStore = create<AuthState>()((set) => ({
+  user: null,
+  token: null,
+  isAuthenticated: false,
+  isLoading: false,
 
-      // ---------- CHECK AUTH ----------
-      checkAuthStatus: async () => {
-        const token = await AsyncStorage.getItem('access_token');
-        if (!token) return;
-
-        try {
-          const response = await fetch(`${API_BASE_URL}/api/auth/me?token=${token}`);
-          if (!response.ok) {
-            await get().logout();
-            return;
-          }
-          const user = await response.json();
-          set({ user, isAuthenticated: true });
-        } catch {
-          await get().logout();
-        }
-      },
-    }),
-    {
-      name: 'auth-storage',
-      storage: createJSONStorage(() => AsyncStorage),
+  login: async (email, password) => {
+    set({ isLoading: true });
+    try {
+      const response = await apiRequest<unknown>('/api/auth/login', {
+        method: 'POST',
+        authenticate: false,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const auth = parseAuthResponse(response);
+      const user = await verifyToken(auth.access_token);
+      await storeToken(auth.access_token);
+      set({
+        user,
+        token: auth.access_token,
+        isAuthenticated: true,
+      });
+    } finally {
+      set({ isLoading: false });
     }
-  )
+  },
+
+  register: async (data) => {
+    set({ isLoading: true });
+    try {
+      const response = await apiRequest<unknown>('/api/auth/register', {
+        method: 'POST',
+        authenticate: false,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const auth = parseAuthResponse(response);
+      const user = await verifyToken(auth.access_token);
+      await storeToken(auth.access_token);
+      set({
+        user,
+        token: auth.access_token,
+        isAuthenticated: true,
+      });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  logout: async () => {
+    set({ user: null, token: null, isAuthenticated: false });
+    await removeStoredToken();
+  },
+
+  checkAuthStatus: async () => {
+    set({ isLoading: true });
+    try {
+      const token = await readStoredToken();
+      if (!token) {
+        set({ user: null, token: null, isAuthenticated: false });
+        return;
+      }
+
+      const user = await verifyToken(token);
+      set({ user, token, isAuthenticated: true });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        return;
+      }
+      throw error;
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+}));
+
+configureApiAuth(
+  () => useAuthStore.getState().token,
+  () => useAuthStore.getState().logout()
 );

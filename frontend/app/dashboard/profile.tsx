@@ -77,9 +77,16 @@ export default function Profile() {
         {
           text: 'Logout',
           style: 'destructive',
-          onPress: () => {
-            logout();
-            router.replace('/');
+          onPress: async () => {
+            try {
+              await logout();
+              router.replace('/');
+            } catch (error) {
+              Alert.alert(
+                'Logout Failed',
+                error instanceof Error ? error.message : 'Please try again.'
+              );
+            }
           },
         },
       ]
