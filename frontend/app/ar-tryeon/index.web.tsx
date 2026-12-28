@@ -1,11 +1,5 @@
-import { View, Text } from 'react-native';
+import { Redirect } from 'expo-router';
 
-export default function ArTryOnWeb() {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <Text style={{ fontSize: 18, textAlign: 'center' }}>
-        AR Try-On is not available on web. Open the app in Expo Go on iOS or Android.
-      </Text>
-    </View>
-  );
+export default function LegacyArTryOnWebRoute() {
+  return <Redirect href="/ar-tryon" />;
 }

@@ -227,6 +227,27 @@ Total designs: ${designs.length}`,
         </View>
       </View>
 
+      <View style={styles.previewActions}>
+        <TouchableOpacity
+          style={styles.previewButton}
+          onPress={() => router.push({ pathname: '/3d-studio', params: { designId: design.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${design.name} in 3D Studio`}
+        >
+          <Ionicons name="cube-outline" size={16} color="#007AFF" />
+          <Text style={styles.previewButtonText}>3D Studio</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.previewButton}
+          onPress={() => router.push({ pathname: '/ar-tryon', params: { designId: design.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`Try on ${design.name} in AR`}
+        >
+          <Ionicons name="scan-outline" size={16} color="#007AFF" />
+          <Text style={styles.previewButtonText}>AR Try-On</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Design Footer */}
       <View style={styles.designFooter}>
         <Text style={styles.dateText}>
@@ -493,6 +514,26 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     borderTopWidth: 1,
     borderTopColor: '#F0F0F0',
+  },
+  previewActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  previewButton: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  previewButtonText: {
+    color: '#007AFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   dateText: {
     fontSize: 12,

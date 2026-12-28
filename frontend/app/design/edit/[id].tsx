@@ -138,6 +138,22 @@ export default function EditDesign() {
       <Stack.Screen options={{ title: 'Edit Design' }} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Edit Design</Text>
+        <View style={styles.previewActions}>
+          <TouchableOpacity
+            style={styles.previewButton}
+            onPress={() => router.push({ pathname: '/3d-studio', params: { designId } })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.previewButtonText}>Open in 3D Studio</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.previewButton, styles.arButton]}
+            onPress={() => router.push({ pathname: '/ar-tryon', params: { designId } })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.previewButtonText}>Open AR Try-On</Text>
+          </TouchableOpacity>
+        </View>
         <Text style={styles.label}>Name</Text>
         <TextInput
           style={styles.input}
@@ -245,6 +261,29 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#333',
     marginBottom: 24,
+  },
+  previewActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 24,
+  },
+  previewButton: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#EAF3FF',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+  },
+  arButton: {
+    backgroundColor: '#FFF0EF',
+  },
+  previewButtonText: {
+    color: '#007AFF',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   label: {
     fontSize: 15,

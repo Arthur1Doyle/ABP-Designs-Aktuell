@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -7,13 +8,28 @@ import {
   ScrollView,
   Dimensions,
   Alert,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { ApiError, apiRequest } from '../../lib/apiClient';
+import { useAuthStore } from '../../store/authStore';
 
 const { width } = Dimensions.get('window');
+
+interface StudioDesign {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  fabric: string;
+  primary_color: string;
+  secondary_color: string;
+  measurements: Record<string, number>;
+  visibility: 'private' | 'public';
+}
 
 // Real 3D Body Models with Visual Representations
 interface BodyModel {
@@ -96,7 +112,7 @@ const designTools = [
     description: 'Real-time fabric physics',
     icon: 'layers-outline',
     color: '#FF6B6B',
-    implemented: true,
+    implemented: false,
   },
   {
     id: '2',
@@ -104,7 +120,7 @@ const designTools = [
     description: 'AI-powered fit prediction',
     icon: 'analytics-outline',
     color: '#4ECDC4',
-    implemented: true,
+    implemented: false,
   },
   {
     id: '3',
@@ -125,18 +141,107 @@ const designTools = [
 ];
 
 export default function ThreeDStudio() {
+  const { designId: designIdParam } = useLocalSearchParams<{ designId?: string | string[] }>();
+  const designId = Array.isArray(designIdParam) ? designIdParam[0] : designIdParam;
+  const token = useAuthStore(state => state.token);
   const [selectedModel, setSelectedModel] = useState<string>('1');
   const [activeView, setActiveView] = useState<'front' | 'back' | 'side'>('front');
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
+  const [design, setDesign] = useState<StudioDesign | null>(null);
+  const [loadingDesign, setLoadingDesign] = useState(Boolean(designId));
+  const [savingDesign, setSavingDesign] = useState(false);
+  const [designError, setDesignError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const selectedModelData = bodyModels.find(model => model.id === selectedModel);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!designId) {
+      setDesign(null);
+      setLoadingDesign(false);
+      setDesignError(null);
+      return () => {
+        active = false;
+      };
+    }
+    if (!token) {
+      setDesign(null);
+      setDesignError('Sign in to load this design.');
+      setLoadingDesign(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoadingDesign(true);
+    setDesignError(null);
+    setDesign(null);
+    apiRequest<StudioDesign>(`/api/designs/${encodeURIComponent(designId)}`, { token })
+      .then(loadedDesign => {
+        if (active) setDesign(loadedDesign);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setDesign(null);
+          setDesignError(
+            error instanceof ApiError ? error.message : 'Unable to load this design. Please try again.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingDesign(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [designId, token, loadAttempt]);
+
+  const updateDesign = <K extends keyof StudioDesign>(field: K, value: StudioDesign[K]) => {
+    setDesign(current => current ? { ...current, [field]: value } : current);
+  };
+
+  const saveDesign = async () => {
+    if (!designId || !design) return;
+    setSavingDesign(true);
+    setDesignError(null);
+    try {
+      const savedDesign = await apiRequest<StudioDesign>(
+        `/api/designs/${encodeURIComponent(designId)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: design.name,
+            description: design.description,
+            category: design.category,
+            fabric: design.fabric,
+            primary_color: design.primary_color,
+            secondary_color: design.secondary_color,
+            measurements: design.measurements,
+            visibility: design.visibility,
+          }),
+        }
+      );
+      setDesign(savedDesign);
+      Alert.alert('Saved', 'Your design has been updated.');
+    } catch (error) {
+      setDesignError(
+        error instanceof ApiError ? error.message : 'Unable to save this design. Please try again.'
+      );
+    } finally {
+      setSavingDesign(false);
+    }
+  };
 
   const handleModelSelect = (modelId: string) => {
     setSelectedModel(modelId);
     const model = bodyModels.find(m => m.id === modelId);
     Alert.alert(
-      '3D Body Model Selected! 👤',
-      `Selected: ${model?.name}\n\nMeasurements:\n• Height: ${model?.measurements.height}cm\n• Chest: ${model?.measurements.chest}cm\n• Waist: ${model?.measurements.waist}cm\n• Hips: ${model?.measurements.hips}cm\n\nNow you can apply clothing designs to this 3D body model!`,
+      'Sample Avatar Selected',
+      `Selected: ${model?.name}\n\nThis silhouette is illustrative. The preview uses measurements from the selected saved design.`,
       [
         { text: 'Customize', onPress: () => {} },
         { text: 'Start Design', onPress: () => router.push('/design/create') },
@@ -163,17 +268,27 @@ export default function ThreeDStudio() {
 
   // SVG Body Visualization Component
   const BodyVisualization = ({ model }: { model: BodyModel }) => (
-    <View style={[styles.bodyContainer, { backgroundColor: model.color + '20' }]}>
+    <View style={[styles.bodyContainer, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
       <View style={styles.svgContainer}>
-        <View style={[styles.bodyShape, { backgroundColor: model.color }]}>
+        <View style={[styles.bodyShape, { backgroundColor: design?.primary_color ?? model.color }]}>
+          <View
+            style={[
+              styles.secondaryColorStripe,
+              { backgroundColor: design?.secondary_color ?? '#fff' },
+            ]}
+          />
           <Text style={styles.bodyLabel}>{model.gender === 'male' ? '♂' : '♀'}</Text>
           <Text style={styles.bodyType}>{model.bodyType.toUpperCase()}</Text>
         </View>
       </View>
       <View style={styles.measurementLabels}>
-        <Text style={styles.measurementText}>H: {model.measurements.height}cm</Text>
-        <Text style={styles.measurementText}>C: {model.measurements.chest}cm</Text>
-        <Text style={styles.measurementText}>W: {model.measurements.waist}cm</Text>
+        {design
+          ? Object.entries(design.measurements).map(([label, value]) => (
+              <Text key={label} style={styles.measurementText}>
+                {label.replace(/_/g, ' ')}: {value}cm
+              </Text>
+            ))
+          : <Text style={styles.measurementText}>Illustrative avatar preview</Text>}
       </View>
     </View>
   );
@@ -193,7 +308,7 @@ export default function ThreeDStudio() {
             <Text style={styles.title}>3D Body Studio</Text>
             <TouchableOpacity 
               style={styles.infoButton}
-              onPress={() => Alert.alert('3D Bodies Info', 'Real 3D body models with accurate measurements for precise clothing design. Each model represents different body types with realistic proportions.')}
+              onPress={() => Alert.alert('3D Studio Info', 'The preview uses an illustrative body silhouette. Selected design colors and measurements come from your saved design.')}
             >
               <Ionicons name="information-circle-outline" size={24} color="#fff" />
             </TouchableOpacity>
@@ -206,7 +321,19 @@ export default function ThreeDStudio() {
                 colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.05)']}
                 style={styles.viewportGradient}
               >
-                {selectedModelData ? (
+                {loadingDesign ? (
+                  <View style={styles.noModelState}>
+                    <ActivityIndicator size="large" color="#fff" />
+                    <Text style={styles.noModelText}>Loading design...</Text>
+                  </View>
+                ) : designError && designId ? (
+                  <View style={styles.noModelState}>
+                    <Text style={styles.designErrorText}>{designError}</Text>
+                    <TouchableOpacity onPress={() => setLoadAttempt(attempt => attempt + 1)}>
+                      <Text style={styles.retryText}>Try Again</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : selectedModelData ? (
                   <BodyVisualization model={selectedModelData} />
                 ) : (
                   <View style={styles.noModelState}>
@@ -216,6 +343,81 @@ export default function ThreeDStudio() {
                 )}
               </LinearGradient>
             </View>
+
+            {design && (
+              <View style={styles.designPanel}>
+                <Text style={styles.sectionTitle}>Design preview</Text>
+                <Text style={styles.designName}>{design.name}</Text>
+                <Text style={styles.designSummary}>
+                  {design.category} · {design.fabric}
+                </Text>
+                <View style={styles.swatchesRow}>
+                  <View style={[styles.swatch, { backgroundColor: design.primary_color }]} />
+                  <TextInput
+                    style={styles.designInput}
+                    value={design.primary_color}
+                    onChangeText={value => updateDesign('primary_color', value)}
+                    accessibilityLabel="Primary color"
+                    autoCapitalize="none"
+                  />
+                  <View style={[styles.swatch, { backgroundColor: design.secondary_color }]} />
+                  <TextInput
+                    style={styles.designInput}
+                    value={design.secondary_color}
+                    onChangeText={value => updateDesign('secondary_color', value)}
+                    accessibilityLabel="Secondary color"
+                    autoCapitalize="none"
+                  />
+                </View>
+                <Text style={styles.fieldLabel}>Category</Text>
+                <TextInput
+                  style={styles.designInputFull}
+                  value={design.category}
+                  onChangeText={value => updateDesign('category', value)}
+                  accessibilityLabel="Design category"
+                />
+                <Text style={styles.fieldLabel}>Fabric</Text>
+                <TextInput
+                  style={styles.designInputFull}
+                  value={design.fabric}
+                  onChangeText={value => updateDesign('fabric', value)}
+                  accessibilityLabel="Design fabric"
+                />
+                <Text style={styles.fieldLabel}>Measurements (cm)</Text>
+                {Object.entries(design.measurements).map(([key, value]) => (
+                  <View key={key} style={styles.measurementEditRow}>
+                    <Text style={styles.measurementText}>{key.replace(/_/g, ' ')}</Text>
+                    <TextInput
+                      style={styles.measurementInput}
+                      value={String(value)}
+                      keyboardType="decimal-pad"
+                      accessibilityLabel={`${key} measurement`}
+                      onChangeText={text => {
+                        if (text === '') {
+                          const measurements = { ...design.measurements };
+                          delete measurements[key];
+                          updateDesign('measurements', measurements);
+                        } else if (Number.isFinite(Number(text))) {
+                          updateDesign('measurements', {
+                            ...design.measurements,
+                            [key]: Number(text),
+                          });
+                        }
+                      }}
+                    />
+                  </View>
+                ))}
+                <TouchableOpacity
+                  style={[styles.saveButton, savingDesign && styles.disabledButton]}
+                  onPress={saveDesign}
+                  disabled={savingDesign}
+                >
+                  {savingDesign
+                    ? <ActivityIndicator color="#fff" />
+                    : <Text style={styles.saveButtonText}>Save Design</Text>}
+                </TouchableOpacity>
+              </View>
+            )}
 
             {/* View Controls */}
             <View style={styles.viewControls}>
@@ -243,9 +445,9 @@ export default function ThreeDStudio() {
 
           {/* 3D Body Models Selection */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Real 3D Body Models</Text>
+            <Text style={styles.sectionTitle}>Illustrative Body Avatars</Text>
             <Text style={styles.sectionDescription}>
-              Choose from anatomically accurate 3D models with realistic proportions
+              Preview the design on a sample body silhouette
             </Text>
             <ScrollView
               horizontal
@@ -275,12 +477,7 @@ export default function ThreeDStudio() {
                       </Text>
                     </View>
                     <Text style={styles.modelName}>{model.name}</Text>
-                    <Text style={styles.modelDetails}>
-                      {model.measurements.height}cm • {model.bodyType}
-                    </Text>
-                    <Text style={styles.modelMeasurements}>
-                      {model.measurements.chest}-{model.measurements.waist}-{model.measurements.hips}
-                    </Text>
+                    <Text style={styles.modelDetails}>Sample avatar · {model.bodyType}</Text>
                   </LinearGradient>
                 </TouchableOpacity>
               ))}
@@ -289,7 +486,10 @@ export default function ThreeDStudio() {
 
           {/* 3D Design Tools */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>3D Design Tools</Text>
+            <Text style={styles.sectionTitle}>Additional 3D Tools</Text>
+            <Text style={styles.sectionDescription}>
+              Advanced simulation tools are not connected yet
+            </Text>
             <View style={styles.toolsGrid}>
               {designTools.map((tool) => (
                 <TouchableOpacity
@@ -408,6 +608,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  secondaryColorStripe: {
+    position: 'absolute',
+    top: 34,
+    width: '100%',
+    height: 14,
+  },
   bodyLabel: {
     fontSize: 32,
     color: '#fff',
@@ -465,6 +671,101 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     marginBottom: 16,
   },
+  designPanel: {
+    width: '100%',
+    padding: 16,
+    marginTop: 4,
+    marginBottom: 16,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  designName: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  designSummary: {
+    color: 'rgba(255,255,255,0.8)',
+    marginTop: 4,
+    marginBottom: 12,
+    textTransform: 'capitalize',
+  },
+  swatchesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  swatch: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fff',
+  },
+  designInput: {
+    flex: 1,
+    minWidth: 60,
+    color: '#222',
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+  },
+  designInputFull: {
+    color: '#222',
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    marginBottom: 10,
+  },
+  fieldLabel: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  measurementEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  measurementInput: {
+    width: 96,
+    color: '#222',
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    textAlign: 'right',
+  },
+  designErrorText: {
+    color: '#FFE1E1',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  retryText: {
+    color: '#fff',
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  saveButton: {
+    minHeight: 44,
+    marginTop: 10,
+    borderRadius: 10,
+    backgroundColor: '#34C759',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  disabledButton: {
+    opacity: 0.65,
+  },
+  saveButtonText: {
+    color: '#fff',
+    fontWeight: '700',
+  },
   modelsScroll: {
     paddingRight: 24,
   },
@@ -510,11 +811,6 @@ const styles = StyleSheet.create({
     color: '#666',
     textAlign: 'center',
     marginBottom: 2,
-  },
-  modelMeasurements: {
-    fontSize: 10,
-    color: '#888',
-    textAlign: 'center',
   },
   toolsGrid: {
     flexDirection: 'row',
