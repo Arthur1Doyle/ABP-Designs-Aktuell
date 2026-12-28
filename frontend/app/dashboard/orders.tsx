@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -10,88 +11,52 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '../../store/authStore';
+import { router } from 'expo-router';
+import { ApiError, apiRequest } from '../../lib/apiClient';
 
 interface Order {
   id: string;
   design_name: string;
-  quantity: number;
+  size: string;
   total_price: number;
-  status: 'pending' | 'processing' | 'manufacturing' | 'shipping' | 'delivered' | 'cancelled';
+  status: 'pending' | 'in_production' | 'shipped' | 'completed';
   created_at: string;
-  estimated_delivery?: string;
-  tracking_number?: string;
 }
 
 const statusColors = {
   pending: '#FF9500',
-  processing: '#007AFF',
-  manufacturing: '#5856D6',
-  shipping: '#32D74B',
-  delivered: '#34C759',
-  cancelled: '#FF3B30',
+  in_production: '#5856D6',
+  shipped: '#32D74B',
+  completed: '#34C759',
 };
 
 const statusLabels = {
   pending: 'Order Received',
-  processing: 'Processing',
-  manufacturing: 'Manufacturing',
-  shipping: 'Shipped',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
+  in_production: 'In Production',
+  shipped: 'Shipped',
+  completed: 'Completed',
 };
 
-// Mock orders data
-const mockOrders: Order[] = [
-  {
-    id: '1',
-    design_name: 'Summer Floral Dress',
-    quantity: 1,
-    total_price: 89.99,
-    status: 'shipping',
-    created_at: '2025-01-15T10:30:00Z',
-    estimated_delivery: '2025-01-20T00:00:00Z',
-    tracking_number: 'TRK123456789',
-  },
-  {
-    id: '2',
-    design_name: 'Casual Denim Jacket',
-    quantity: 1,
-    total_price: 124.50,
-    status: 'manufacturing',
-    created_at: '2025-01-12T14:20:00Z',
-    estimated_delivery: '2025-01-25T00:00:00Z',
-  },
-  {
-    id: '3',
-    design_name: 'Cotton T-Shirt',
-    quantity: 2,
-    total_price: 45.98,
-    status: 'delivered',
-    created_at: '2025-01-08T09:15:00Z',
-  },
-];
-
 export default function Orders() {
-  const { user, token } = useAuthStore();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState<'all' | 'active' | 'completed'>('all');
 
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, []);
 
   const loadOrders = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      // For now, use mock data
-      // TODO: Replace with actual API call when backend is ready
-      setOrders(mockOrders);
+      setOrders(await apiRequest<Order[]>('/api/orders'));
     } catch (error) {
-      console.error('Failed to load orders:', error);
-      Alert.alert('Error', 'Failed to load orders');
+      setLoadError(
+        error instanceof ApiError ? error.message : 'Unable to load your orders. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -99,20 +64,21 @@ export default function Orders() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadOrders();
-    setRefreshing(false);
+    try {
+      await loadOrders();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const filterOrders = () => {
     switch (selectedTab) {
       case 'active':
         return orders.filter(order => 
-          ['pending', 'processing', 'manufacturing', 'shipping'].includes(order.status)
+          ['pending', 'in_production', 'shipped'].includes(order.status)
         );
       case 'completed':
-        return orders.filter(order => 
-          ['delivered', 'cancelled'].includes(order.status)
-        );
+        return orders.filter(order => order.status === 'completed');
       default:
         return orders;
     }
@@ -127,7 +93,7 @@ export default function Orders() {
   };
 
   const getStatusSteps = (status: string) => {
-    const steps = ['pending', 'processing', 'manufacturing', 'shipping', 'delivered'];
+    const steps = ['pending', 'in_production', 'shipped', 'completed'];
     const currentIndex = steps.indexOf(status);
     
     return steps.map((step, index) => ({
@@ -150,7 +116,7 @@ export default function Orders() {
         </View>
         <View style={styles.orderPrice}>
           <Text style={styles.priceText}>${order.total_price.toFixed(2)}</Text>
-          <Text style={styles.quantityText}>Qty: {order.quantity}</Text>
+          <Text style={styles.quantityText}>Size: {order.size}</Text>
         </View>
       </View>
 
@@ -158,15 +124,9 @@ export default function Orders() {
         <View style={[styles.statusBadge, { backgroundColor: statusColors[order.status] }]}>
           <Text style={styles.statusText}>{statusLabels[order.status]}</Text>
         </View>
-        {order.tracking_number && (
-          <TouchableOpacity style={styles.trackingButton}>
-            <Ionicons name="location" size={14} color="#007AFF" />
-            <Text style={styles.trackingText}>Track Order</Text>
-          </TouchableOpacity>
-        )}
       </View>
 
-      {order.status !== 'delivered' && order.status !== 'cancelled' && (
+      {order.status !== 'completed' && (
         <View style={styles.progressContainer}>
           <View style={styles.progressSteps}>
             {getStatusSteps(order.status).map((step, index) => (
@@ -196,14 +156,6 @@ export default function Orders() {
         </View>
       )}
 
-      {order.estimated_delivery && order.status !== 'delivered' && (
-        <View style={styles.deliveryInfo}>
-          <Ionicons name="time" size={16} color="#666" />
-          <Text style={styles.deliveryText}>
-            Estimated delivery: {formatDate(order.estimated_delivery)}
-          </Text>
-        </View>
-      )}
     </TouchableOpacity>
   );
 
@@ -211,10 +163,7 @@ export default function Orders() {
     Alert.alert(
       'Order Details',
       `Order ID: ${order.id}\nStatus: ${statusLabels[order.status]}\nTotal: $${order.total_price.toFixed(2)}`,
-      [
-        { text: 'Close', style: 'cancel' },
-        ...(order.tracking_number ? [{ text: 'Track Order', onPress: () => {} }] : []),
-      ]
+      [{ text: 'Close', style: 'cancel' }]
     );
   };
 
@@ -257,7 +206,19 @@ export default function Orders() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {filteredOrders.length === 0 ? (
+        {loading ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color="#007AFF" />
+            <Text style={styles.emptyStateDescription}>Loading your orders...</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.loadErrorText}>{loadError}</Text>
+            <TouchableOpacity style={styles.browseButton} onPress={() => void loadOrders()}>
+              <Text style={styles.browseButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : filteredOrders.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons
               name={selectedTab === 'all' ? 'bag-outline' : selectedTab === 'active' ? 'time-outline' : 'checkmark-circle-outline'}
@@ -278,7 +239,7 @@ export default function Orders() {
             {selectedTab === 'all' && (
               <TouchableOpacity
                 style={styles.browseButton}
-                onPress={() => {/* Navigate to marketplace */}}
+                onPress={() => router.push('/dashboard/marketplace')}
               >
                 <Text style={styles.browseButtonText}>Browse Marketplace</Text>
               </TouchableOpacity>
@@ -483,6 +444,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 24,
+  },
+  loadErrorText: {
+    color: '#B42318',
+    textAlign: 'center',
+    marginBottom: 16,
   },
   browseButton: {
     backgroundColor: '#007AFF',

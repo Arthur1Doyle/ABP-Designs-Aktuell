@@ -7,145 +7,100 @@ import {
   TouchableOpacity,
   TextInput,
   Dimensions,
-  Image,
   FlatList,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '../../store/authStore';
+import { router } from 'expo-router';
+import { ApiError, apiRequest } from '../../lib/apiClient';
 
 const { width } = Dimensions.get('window');
 
 interface MarketplaceDesign {
   id: string;
   name: string;
-  designer: string;
-  price: number;
-  likes: number;
-  views: number;
-  image: string;
+  designer_name: string;
+  description: string;
   category: string;
-  featured?: boolean;
+  fabric: string;
+  primary_color: string;
+  secondary_color: string;
+  created_at: string;
 }
-
-// Mock data for marketplace designs
-const marketplaceDesigns: MarketplaceDesign[] = [
-  {
-    id: '1',
-    name: 'Summer Bloom Dress',
-    designer: 'Sarah K.',
-    price: 89.99,
-    likes: 234,
-    views: 1205,
-    image: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=80',
-    category: 'Dresses',
-    featured: true,
-  },
-  {
-    id: '2',
-    name: 'Urban Denim Jacket',
-    designer: 'Mike R.',
-    price: 124.50,
-    likes: 156,
-    views: 890,
-    image: 'https://images.unsplash.com/photo-1551698618-1dfe5d97d256?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=80',
-    category: 'Jackets',
-  },
-  {
-    id: '3',
-    name: 'Elegant Evening Gown',
-    designer: 'Emma L.',
-    price: 299.00,
-    likes: 432,
-    views: 2100,
-    image: 'https://images.unsplash.com/photo-1566479179817-c9c24e5032a0?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=80',
-    category: 'Dresses',
-    featured: true,
-  },
-  {
-    id: '4',
-    name: 'Casual Cotton Shirt',
-    designer: 'Alex P.',
-    price: 45.75,
-    likes: 89,
-    views: 456,
-    image: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=80',
-    category: 'Shirts',
-  },
-];
 
 const categories = ['All', 'Dresses', 'Shirts', 'Jackets', 'Pants', 'Accessories'];
 
 export default function Marketplace() {
-  const { user } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [designs, setDesigns] = useState<MarketplaceDesign[]>(marketplaceDesigns);
-  const [filteredDesigns, setFilteredDesigns] = useState<MarketplaceDesign[]>(marketplaceDesigns);
+  const [designs, setDesigns] = useState<MarketplaceDesign[]>([]);
+  const [filteredDesigns, setFilteredDesigns] = useState<MarketplaceDesign[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Filter designs based on search query and category
     let filtered = designs;
 
     if (selectedCategory !== 'All') {
-      filtered = filtered.filter(design => design.category === selectedCategory);
+      filtered = filtered.filter(
+        design =>
+          design.category.toLowerCase() === selectedCategory.toLowerCase() ||
+          `${design.category.toLowerCase()}s` === selectedCategory.toLowerCase()
+      );
     }
 
     if (searchQuery) {
       filtered = filtered.filter(
         design =>
           design.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          design.designer.toLowerCase().includes(searchQuery.toLowerCase())
+          design.designer_name.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
 
     setFilteredDesigns(filtered);
   }, [searchQuery, selectedCategory, designs]);
 
+  const loadDesigns = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setDesigns(await apiRequest<MarketplaceDesign[]>('/api/marketplace/designs', {
+        authenticate: false,
+      }));
+    } catch (error) {
+      setLoadError(
+        error instanceof ApiError ? error.message : 'Unable to load marketplace designs.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadDesigns();
+  }, []);
+
   const renderDesignCard = ({ item }: { item: MarketplaceDesign }) => (
     <TouchableOpacity style={styles.designCard} onPress={() => handleDesignPress(item)}>
-      <Image source={{ uri: item.image }} style={styles.designImage} />
-      {item.featured && (
-        <View style={styles.featuredBadge}>
-          <Ionicons name="star" size={12} color="#fff" />
-          <Text style={styles.featuredText}>Featured</Text>
-        </View>
-      )}
+      <View style={[styles.designImage, { backgroundColor: item.primary_color }]}>
+        <View style={[styles.secondaryColor, { backgroundColor: item.secondary_color }]} />
+      </View>
       <View style={styles.designInfo}>
         <Text style={styles.designName} numberOfLines={1}>
           {item.name}
         </Text>
-        <Text style={styles.designerName}>by {item.designer}</Text>
+        <Text style={styles.designerName}>by {item.designer_name}</Text>
         <View style={styles.designMeta}>
-          <Text style={styles.priceText}>${item.price.toFixed(2)}</Text>
-          <View style={styles.interactionRow}>
-            <View style={styles.interactionItem}>
-              <Ionicons name="heart" size={14} color="#FF3B30" />
-              <Text style={styles.interactionText}>{item.likes}</Text>
-            </View>
-            <View style={styles.interactionItem}>
-              <Ionicons name="eye" size={14} color="#666" />
-              <Text style={styles.interactionText}>{item.views}</Text>
-            </View>
-          </View>
+          <Text style={styles.priceText}>Custom order</Text>
+          <Ionicons name="arrow-forward-circle-outline" size={20} color="#007AFF" />
         </View>
       </View>
     </TouchableOpacity>
   );
 
   const handleDesignPress = (design: MarketplaceDesign) => {
-    // Navigate to design details or show preview
-    console.log('Design pressed:', design.name);
-  };
-
-  const handleLikeDesign = (designId: string) => {
-    setDesigns(prev =>
-      prev.map(design =>
-        design.id === designId
-          ? { ...design, likes: design.likes + 1 }
-          : design
-      )
-    );
+    router.push({ pathname: '/custom-orders', params: { designId: design.id } });
   };
 
   return (
@@ -208,39 +163,6 @@ export default function Marketplace() {
         </ScrollView>
       </View>
 
-      {/* Featured Section */}
-      {selectedCategory === 'All' && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Featured Designs</Text>
-            <TouchableOpacity>
-              <Text style={styles.seeAllText}>See All</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.featuredContainer}
-          >
-            {marketplaceDesigns
-              .filter(design => design.featured)
-              .map((design) => (
-                <TouchableOpacity
-                  key={design.id}
-                  style={styles.featuredCard}
-                  onPress={() => handleDesignPress(design)}
-                >
-                  <Image source={{ uri: design.image }} style={styles.featuredImage} />
-                  <View style={styles.featuredOverlay}>
-                    <Text style={styles.featuredTitle}>{design.name}</Text>
-                    <Text style={styles.featuredPrice}>${design.price}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-          </ScrollView>
-        </View>
-      )}
-
       {/* All Designs Grid */}
       <View style={styles.gridSection}>
         <Text style={styles.gridTitle}>
@@ -248,15 +170,35 @@ export default function Marketplace() {
           <Text style={styles.resultsCount}> ({filteredDesigns.length})</Text>
         </Text>
         
-        <FlatList
-          data={filteredDesigns}
-          renderItem={renderDesignCard}
-          numColumns={2}
-          columnWrapperStyle={styles.row}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.gridContainer}
-          ItemSeparatorComponent={() => <View style={styles.gridSeparator} />}
-        />
+        {loading ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator size="large" color="#007AFF" />
+            <Text style={styles.stateText}>Loading public designs...</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.stateContainer}>
+            <Text style={styles.errorText}>{loadError}</Text>
+            <TouchableOpacity onPress={() => void loadDesigns()}>
+              <Text style={styles.retryText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : filteredDesigns.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <Text style={styles.stateText}>
+              {designs.length ? 'No designs match your search.' : 'No public designs yet.'}
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredDesigns}
+            renderItem={renderDesignCard}
+            numColumns={2}
+            columnWrapperStyle={styles.row}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.gridContainer}
+            ItemSeparatorComponent={() => <View style={styles.gridSeparator} />}
+          />
+        )}
       </View>
     </SafeAreaView>
   );
@@ -344,60 +286,6 @@ const styles = StyleSheet.create({
   categoryTextActive: {
     color: '#fff',
   },
-  section: {
-    marginTop: 24,
-    paddingHorizontal: 24,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#333',
-  },
-  seeAllText: {
-    fontSize: 16,
-    color: '#007AFF',
-    fontWeight: '500',
-  },
-  featuredContainer: {
-    paddingRight: 24,
-    gap: 16,
-  },
-  featuredCard: {
-    width: 240,
-    height: 160,
-    borderRadius: 16,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  featuredImage: {
-    width: '100%',
-    height: '100%',
-  },
-  featuredOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    padding: 16,
-  },
-  featuredTitle: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  featuredPrice: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '500',
-  },
   gridSection: {
     flex: 1,
     paddingHorizontal: 24,
@@ -437,23 +325,16 @@ const styles = StyleSheet.create({
   designImage: {
     width: '100%',
     height: 120,
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    padding: 12,
   },
-  featuredBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: '#FF9500',
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    gap: 2,
-  },
-  featuredText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: '600',
+  secondaryColor: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   designInfo: {
     padding: 12,
@@ -475,21 +356,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   priceText: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 13,
+    fontWeight: '600',
     color: '#007AFF',
   },
-  interactionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  interactionItem: {
-    flexDirection: 'row',
+  stateContainer: {
+    padding: 32,
     alignItems: 'center',
-    gap: 2,
+    justifyContent: 'center',
+    gap: 12,
   },
-  interactionText: {
-    fontSize: 12,
+  stateText: {
     color: '#666',
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  errorText: {
+    color: '#B42318',
+    textAlign: 'center',
+  },
+  retryText: {
+    color: '#007AFF',
+    fontWeight: '600',
   },
 });

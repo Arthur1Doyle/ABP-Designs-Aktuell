@@ -66,6 +66,7 @@ client = MongoClient(
 db = client[os.getenv("DB_NAME", "users_db")]
 users_collection = db["users"]
 designs_collection = db["designs"]
+orders_collection = db["orders"]
 password_context = CryptContext(schemes=["argon2"], deprecated="auto")
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -157,6 +158,69 @@ class DesignResponse(BaseModel):
     updated_at: datetime
 
 
+class MarketplaceDesignResponse(BaseModel):
+    id: str
+    name: str
+    description: str
+    category: str
+    fabric: str
+    primary_color: str
+    secondary_color: str
+    designer_name: str
+    created_at: datetime
+
+
+OrderStatus = Literal["pending", "in_production", "shipped", "completed"]
+OrderType = Literal["custom_design", "marketplace_design", "premium_custom"]
+FabricUpgrade = Literal[
+    "organic_cotton", "premium_silk", "merino_wool", "performance_fabric"
+]
+
+
+class OrderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    design_id: str
+    size: str = Field(min_length=1, max_length=30)
+    measurements: dict[str, float] = Field(default_factory=dict)
+    notes: str = Field(default="", max_length=2000)
+    order_type: OrderType = "custom_design"
+    fabric_upgrade: FabricUpgrade | None = None
+
+
+class OrderStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: OrderStatus
+
+
+class OrderResponse(BaseModel):
+    id: str
+    buyer_id: str
+    design_id: str
+    design_name: str
+    size: str
+    measurements: dict[str, float]
+    notes: str
+    status: OrderStatus
+    total_price: float
+    created_at: datetime
+    updated_at: datetime
+
+
+ORDER_BASE_PRICES = {
+    "custom_design": 89.0,
+    "marketplace_design": 65.0,
+    "premium_custom": 149.0,
+}
+FABRIC_UPGRADE_PRICES = {
+    "organic_cotton": 15.0,
+    "premium_silk": 45.0,
+    "merino_wool": 35.0,
+    "performance_fabric": 25.0,
+}
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict[str, Any]:
@@ -199,6 +263,22 @@ def serialize_design(design: dict[str, Any]) -> DesignResponse:
         version=design["version"],
         created_at=design["created_at"],
         updated_at=design["updated_at"],
+    )
+
+
+def serialize_order(order: dict[str, Any]) -> OrderResponse:
+    return OrderResponse(
+        id=str(order["_id"]),
+        buyer_id=order["buyer_id"],
+        design_id=order["design_id"],
+        design_name=order["design_name"],
+        size=order["size"],
+        measurements=order["measurements"],
+        notes=order["notes"],
+        status=order["status"],
+        total_price=order["total_price"],
+        created_at=order["created_at"],
+        updated_at=order["updated_at"],
     )
 
 
@@ -319,6 +399,33 @@ async def list_designs(user: dict[str, Any] = Depends(get_current_user)):
     return [serialize_design(design) for design in designs]
 
 
+@app.get("/api/marketplace/designs", response_model=list[MarketplaceDesignResponse])
+async def list_marketplace_designs():
+    designs = designs_collection.find({"visibility": "public"}).sort("created_at", -1)
+    marketplace_designs = []
+    for design in designs:
+        creator = users_collection.find_one({"_id": ObjectId(design["owner_id"])})
+        designer_name = (
+            creator.get("full_name") or creator.get("username") or "ABP Designs member"
+            if creator
+            else "ABP Designs member"
+        )
+        marketplace_designs.append(
+            MarketplaceDesignResponse(
+                id=str(design["_id"]),
+                name=design["name"],
+                description=design["description"],
+                category=design["category"],
+                fabric=design["fabric"],
+                primary_color=design["primary_color"],
+                secondary_color=design["secondary_color"],
+                designer_name=designer_name,
+                created_at=design["created_at"],
+            )
+        )
+    return marketplace_designs
+
+
 @app.get("/api/designs/{design_id}", response_model=DesignResponse)
 async def read_design(design_id: str, user: dict[str, Any] = Depends(get_current_user)):
     design = get_owned_design(design_id, str(user["_id"]))
@@ -361,6 +468,88 @@ async def delete_design(
     )
     if result.deleted_count != 1:
         raise HTTPException(status_code=404, detail="Design not found")
+
+
+@app.post("/api/orders", response_model=OrderResponse, status_code=201)
+async def create_order(
+    data: OrderCreate, user: dict[str, Any] = Depends(get_current_user)
+):
+    if not ObjectId.is_valid(data.design_id):
+        raise HTTPException(status_code=404, detail="Design not found")
+
+    design = designs_collection.find_one({"_id": ObjectId(data.design_id)})
+    if not design:
+        raise HTTPException(status_code=404, detail="Design not found")
+
+    buyer_id = str(user["_id"])
+    if design["owner_id"] != buyer_id and design.get("visibility") != "public":
+        raise HTTPException(status_code=404, detail="Design not found")
+
+    now = datetime.now(timezone.utc)
+    total_price = ORDER_BASE_PRICES[data.order_type]
+    if data.fabric_upgrade:
+        total_price += FABRIC_UPGRADE_PRICES[data.fabric_upgrade]
+    order = {
+        "buyer_id": buyer_id,
+        "design_id": str(design["_id"]),
+        "design_name": design["name"],
+        "size": data.size,
+        "measurements": data.measurements,
+        "notes": data.notes,
+        "status": "pending",
+        "total_price": total_price,
+        "created_at": now,
+        "updated_at": now,
+    }
+    result = orders_collection.insert_one(order)
+    order["_id"] = result.inserted_id
+    return serialize_order(order)
+
+
+@app.get("/api/orders", response_model=list[OrderResponse])
+async def list_orders(user: dict[str, Any] = Depends(get_current_user)):
+    orders = orders_collection.find({"buyer_id": str(user["_id"])}).sort(
+        "created_at", -1
+    )
+    return [serialize_order(order) for order in orders]
+
+
+@app.get("/api/orders/{order_id}", response_model=OrderResponse)
+async def read_order(order_id: str, user: dict[str, Any] = Depends(get_current_user)):
+    if not ObjectId.is_valid(order_id):
+        raise HTTPException(status_code=404, detail="Order not found")
+    order = orders_collection.find_one({"_id": ObjectId(order_id)})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["buyer_id"] != str(user["_id"]):
+        raise HTTPException(status_code=403, detail="You do not own this order")
+    return serialize_order(order)
+
+
+@app.patch("/api/orders/{order_id}/status", response_model=OrderResponse)
+async def update_order_status(
+    order_id: str,
+    data: OrderStatusUpdate,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    if not ObjectId.is_valid(order_id):
+        raise HTTPException(status_code=404, detail="Order not found")
+    order = orders_collection.find_one({"_id": ObjectId(order_id)})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["buyer_id"] != str(user["_id"]):
+        raise HTTPException(status_code=403, detail="You do not own this order")
+
+    orders_collection.update_one(
+        {"_id": order["_id"], "buyer_id": str(user["_id"])},
+        {"$set": {"status": data.status, "updated_at": datetime.now(timezone.utc)}},
+    )
+    updated_order = orders_collection.find_one(
+        {"_id": order["_id"], "buyer_id": str(user["_id"])}
+    )
+    if not updated_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return serialize_order(updated_order)
 
 
 if __name__ == "__main__":
