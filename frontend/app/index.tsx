@@ -8,11 +8,14 @@ import {
   StatusBar,
   Dimensions,
   ScrollView,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient'; // ✅ richtig für Expo
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
+import { useAuthStore } from '../store/authStore';
+import { showAppAlert } from '../lib/appAlert';
 
 const { width } = Dimensions.get('window');
 
@@ -40,7 +43,7 @@ const featureButtons: FeatureButton[] = [
     description: 'Camera preview',
     icon: 'camera',
     color: '#4ECDC4',
-    route: '/ar-tryeon',
+    route: '/ar-tryon',
   },
   {
     id: '3',
@@ -61,8 +64,10 @@ const featureButtons: FeatureButton[] = [
 ];
 
 export default function WelcomeScreen() {
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
+
   const handleFeaturePress = (route: string) => {
-    router.push("/auth/login" as const);
+    router.push(isAuthenticated ? route as Href : '/auth/login');
   };
 
   return (
@@ -157,10 +162,9 @@ export default function WelcomeScreen() {
               </Text>
               <TouchableOpacity
                 style={styles.discordButton}
-                onPress={() => {
-                  // In a real app, this would open the Discord link
-                  alert('Discord Link: https://discord.gg/pwKhmHMj');
-                }}
+                onPress={() => Linking.openURL('https://discord.gg/pwKhmHMj').catch(() => {
+                  showAppAlert('Unable to open Discord', 'Please try again later.');
+                })}
               >
                 <LinearGradient
                   colors={['#5865F2', '#4752C4']}

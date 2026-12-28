@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -16,6 +15,7 @@ import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ApiError, apiRequest } from '../../lib/apiClient';
+import { showAppAlert } from '../../lib/appAlert';
 
 const fabricTypes = [
   { value: 'cotton', label: 'Cotton', icon: 'leaf-outline' },
@@ -68,7 +68,7 @@ export default function CreateDesign() {
   const handleCreateDesign = async () => {
     if (!designData.name.trim()) {
       setErrorMessage('Please enter a design name.');
-      Alert.alert('Error', 'Please enter a design name');
+      showAppAlert('Error', 'Please enter a design name');
       return;
     }
 
@@ -82,7 +82,7 @@ export default function CreateDesign() {
         body: JSON.stringify(designData),
       });
 
-      Alert.alert(
+      showAppAlert(
         'Success! 🎉',
         `Your design "${designData.name}" has been saved to MongoDB!\n\nDesign ID: ${result.id}\nStored in: designs collection\nUser: ${user?.username}`,
         [
@@ -95,7 +95,7 @@ export default function CreateDesign() {
         ? error.message
         : 'Network error. Please try again.';
       setErrorMessage(message);
-      Alert.alert(
+      showAppAlert(
         'Error',
         message
       );

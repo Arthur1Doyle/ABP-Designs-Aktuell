@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { ApiError, apiRequest } from '../../lib/apiClient';
+import { showAppAlert } from '../../lib/appAlert';
 
 interface Design {
   id: string;
@@ -73,7 +73,7 @@ export default function MyDesigns() {
         setLoadError(
           error instanceof ApiError ? error.message : 'Network error. Please try again.'
         );
-        Alert.alert(
+        showAppAlert(
           'Error',
           error instanceof ApiError ? error.message : 'Network error. Please try again.'
         );
@@ -95,7 +95,7 @@ export default function MyDesigns() {
   }, [loadDesigns]);
 
   const handleDeleteDesign = (designId: string, designName: string) => {
-    Alert.alert(
+    showAppAlert(
       'Delete Design',
       `Are you sure you want to delete "${designName}"? This action cannot be undone.`,
       [
@@ -116,9 +116,9 @@ export default function MyDesigns() {
       });
 
       setDesigns(prev => prev.filter(design => design.id !== designId));
-      Alert.alert('Success', 'Design deleted successfully');
+      showAppAlert('Success', 'Design deleted successfully');
     } catch (error) {
-      Alert.alert(
+      showAppAlert(
         'Error',
         error instanceof ApiError ? error.message : 'Network error. Please try again.'
       );
@@ -126,7 +126,7 @@ export default function MyDesigns() {
   };
 
   const showDataStorageInfo = () => {
-    Alert.alert(
+    showAppAlert(
       'Data Storage Location 📊',
       `Your designs are stored in MongoDB database:
 

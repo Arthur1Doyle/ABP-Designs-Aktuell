@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -12,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { router } from 'expo-router';
+import { ApiError, apiRequest } from '../../lib/apiClient';
 
 const { width } = Dimensions.get('window');
 
@@ -47,7 +49,7 @@ const quickActions: QuickAction[] = [
     description: 'Camera preview',
     icon: 'camera',
     color: '#FF9500',
-    route: '/ar-tryeon',
+    route: '/ar-tryon',
   },
   {
     id: '4',
@@ -59,13 +61,61 @@ const quickActions: QuickAction[] = [
   },
 ];
 
+interface DashboardDesign {
+  id: string;
+  name: string;
+  category: string;
+  primary_color: string;
+}
+
 export default function DashboardHome() {
-  const { user, checkAuthStatus } = useAuthStore();
-  const [recentDesigns, setRecentDesigns] = useState([]);
+  const { user, token, isLoading: authLoading } = useAuthStore();
+  const [recentDesigns, setRecentDesigns] = useState<DashboardDesign[]>([]);
+  const [designCount, setDesignCount] = useState<number | null>(null);
+  const [orderCount, setOrderCount] = useState<number | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const isDashboardLoading = authLoading || dashboardLoading;
 
   useEffect(() => {
-    checkAuthStatus();
-  }, []);
+    if (authLoading) return;
+    if (!token) {
+      setRecentDesigns([]);
+      setDesignCount(0);
+      setOrderCount(null);
+      setDashboardError(null);
+      setDashboardLoading(false);
+      return;
+    }
+
+    let active = true;
+    setDashboardLoading(true);
+    setDashboardError(null);
+    Promise.all([
+      apiRequest<DashboardDesign[]>('/api/designs', { token }),
+      apiRequest<{ id: string }[]>('/api/orders', { token }),
+    ])
+      .then(([designs, orders]) => {
+        if (!active) return;
+        setRecentDesigns(designs.slice(0, 5));
+        setDesignCount(designs.length);
+        setOrderCount(orders.length);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDashboardError(
+          error instanceof ApiError ? error.message : 'Unable to load your dashboard.'
+        );
+      })
+      .finally(() => {
+        if (active) setDashboardLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, token, loadAttempt]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -77,12 +127,6 @@ export default function DashboardHome() {
               <Text style={styles.greeting}>Hello, {user?.username || 'Designer'}! 👋</Text>
               <Text style={styles.subGreeting}>Ready to create something amazing?</Text>
             </View>
-            <TouchableOpacity
-              style={styles.notificationButton}
-              onPress={() => {/* Handle notifications */}}
-            >
-              <Ionicons name="notifications-outline" size={24} color="#333" />
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -91,18 +135,17 @@ export default function DashboardHome() {
           <Text style={styles.statsTitle}>Your Stats</Text>
           <View style={styles.statsGrid}>
             <View style={styles.statItem}>
-              <Text style={styles.statNumber}>0</Text>
+              <Text style={styles.statNumber}>
+                {isDashboardLoading ? '...' : dashboardError ? '—' : designCount ?? 0}
+              </Text>
               <Text style={styles.statLabel}>Designs</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statNumber}>0</Text>
+              <Text style={styles.statNumber}>
+                {isDashboardLoading ? '...' : dashboardError ? '—' : orderCount ?? 0}
+              </Text>
               <Text style={styles.statLabel}>Orders</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>0</Text>
-              <Text style={styles.statLabel}>Likes</Text>
             </View>
           </View>
         </View>
@@ -136,7 +179,22 @@ export default function DashboardHome() {
             </TouchableOpacity>
           </View>
           
-          {recentDesigns.length === 0 ? (
+          {isDashboardLoading ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator size="large" color="#007AFF" />
+              <Text style={styles.emptyStateDescription}>Loading your designs...</Text>
+            </View>
+          ) : dashboardError ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyStateDescription}>{dashboardError}</Text>
+              <TouchableOpacity
+                style={styles.createButton}
+                onPress={() => setLoadAttempt(attempt => attempt + 1)}
+              >
+                <Text style={styles.createButtonText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : recentDesigns.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="shirt-outline" size={64} color="#E5E5E7" />
               <Text style={styles.emptyStateTitle}>No designs yet</Text>
@@ -156,7 +214,20 @@ export default function DashboardHome() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.recentDesignsContainer}
             >
-              {/* Recent designs would be mapped here */}
+              {recentDesigns.map(design => (
+                <TouchableOpacity
+                  key={design.id}
+                  style={styles.recentDesignCard}
+                  onPress={() => router.push({
+                    pathname: '/design/edit/[id]',
+                    params: { id: design.id },
+                  })}
+                >
+                  <View style={[styles.recentDesignSwatch, { backgroundColor: design.primary_color }]} />
+                  <Text style={styles.recentDesignName} numberOfLines={1}>{design.name}</Text>
+                  <Text style={styles.recentDesignCategory} numberOfLines={1}>{design.category}</Text>
+                </TouchableOpacity>
+              ))}
             </ScrollView>
           )}
         </View>
@@ -165,7 +236,7 @@ export default function DashboardHome() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Trending in Marketplace</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/dashboard/marketplace')}>
               <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
           </View>
@@ -223,9 +294,6 @@ const styles = StyleSheet.create({
   subGreeting: {
     fontSize: 16,
     color: '#666',
-  },
-  notificationButton: {
-    padding: 8,
   },
   statsCard: {
     backgroundColor: '#fff',
@@ -360,6 +428,29 @@ const styles = StyleSheet.create({
   },
   recentDesignsContainer: {
     paddingRight: 24,
+    gap: 12,
+  },
+  recentDesignCard: {
+    width: 150,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+  },
+  recentDesignSwatch: {
+    height: 80,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  recentDesignName: {
+    color: '#333',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  recentDesignCategory: {
+    marginTop: 4,
+    color: '#666',
+    fontSize: 12,
+    textTransform: 'capitalize',
   },
   trendingCard: {
     backgroundColor: '#fff',

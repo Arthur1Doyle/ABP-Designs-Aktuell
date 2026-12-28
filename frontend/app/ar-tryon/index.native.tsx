@@ -130,9 +130,7 @@ export default function ARTryeOn() {
             <Ionicons name="arrow-back" size={24} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.title}>AR Try-On</Text>
-          <TouchableOpacity style={styles.settingsButton}>
-            <Ionicons name="settings-outline" size={24} color="#fff" />
-          </TouchableOpacity>
+          <View style={styles.headerActionSpacer} />
         </View>
 
         {/* Camera Preview Area */}
@@ -295,13 +293,8 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
   },
-  settingsButton: {
+  headerActionSpacer: {
     width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   cameraSection: {
     paddingHorizontal: 24,

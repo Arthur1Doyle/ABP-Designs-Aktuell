@@ -6,7 +6,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Dimensions,
   TextInput,
 } from 'react-native';
@@ -16,6 +15,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ApiError, apiRequest } from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
+import { showAppAlert } from '../../lib/appAlert';
 
 const { width } = Dimensions.get('window');
 
@@ -196,7 +196,7 @@ export default function CustomOrders() {
           fabric_upgrade: selectedFabric,
         }),
       });
-      Alert.alert('Order placed', 'Your custom order has been created.');
+      showAppAlert('Order placed', 'Your custom order has been created.');
       router.replace('/dashboard/orders');
     } catch (error) {
       setOrderError(
@@ -225,9 +225,7 @@ export default function CustomOrders() {
               <Ionicons name="arrow-back" size={24} color="#fff" />
             </TouchableOpacity>
             <Text style={styles.title}>Custom Orders</Text>
-            <TouchableOpacity style={styles.cartButton}>
-              <Ionicons name="bag-outline" size={24} color="#fff" />
-            </TouchableOpacity>
+            <View style={styles.headerActionSpacer} />
           </View>
 
           <View style={styles.section}>
@@ -423,12 +421,6 @@ export default function CustomOrders() {
               </LinearGradient>
             </TouchableOpacity>
             
-            <TouchableOpacity
-              style={styles.consultationButton}
-              onPress={() => Alert.alert('Consultation', 'Book a free design consultation with our experts!')}
-            >
-              <Text style={styles.consultationText}>Book Free Consultation</Text>
-            </TouchableOpacity>
           </View>
 
           <View style={styles.bottomPadding} />
@@ -467,13 +459,8 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
   },
-  cartButton: {
+  headerActionSpacer: {
     width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   section: {
     paddingHorizontal: 24,
@@ -754,18 +741,6 @@ const styles = StyleSheet.create({
   orderButtonText: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#fff',
-  },
-  consultationButton: {
-    paddingVertical: 16,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.8)',
-    borderRadius: 28,
-    alignItems: 'center',
-  },
-  consultationText: {
-    fontSize: 16,
-    fontWeight: '600',
     color: '#fff',
   },
   bottomPadding: {

@@ -7,12 +7,12 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { ApiError, apiRequest } from '../../lib/apiClient';
+import { showAppAlert } from '../../lib/appAlert';
 
 interface Order {
   id: string;
@@ -160,7 +160,7 @@ export default function Orders() {
   );
 
   const handleOrderPress = (order: Order) => {
-    Alert.alert(
+    showAppAlert(
       'Order Details',
       `Order ID: ${order.id}\nStatus: ${statusLabels[order.status]}\nTotal: $${order.total_price.toFixed(2)}`,
       [{ text: 'Close', style: 'cancel' }]

@@ -6,7 +6,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
+import { showAppAlert } from '../../lib/appAlert';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -25,7 +25,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
+      showAppAlert('Error', 'Please fill in all fields');
       return;
     }
 
@@ -33,7 +33,7 @@ export default function LoginScreen() {
       await login(email, password);
       router.replace('/dashboard');
     } catch (error) {
-      Alert.alert(
+      showAppAlert(
         'Login Failed',
         error instanceof Error ? error.message : 'Invalid credentials'
       );
@@ -99,10 +99,6 @@ export default function LoginScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* Forgot Password */}
-            <TouchableOpacity>
-              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-            </TouchableOpacity>
           </View>
 
           <View style={styles.bottomSection}>
@@ -151,7 +147,6 @@ const styles = StyleSheet.create({
   },
   loginButtonDisabled: { backgroundColor: '#B0B0B0' },
   loginButtonText: { color: '#fff', fontSize: 18, fontWeight: '600' },
-  forgotPasswordText: { color: '#667eea', fontSize: 16, textAlign: 'center', marginTop: 12 },
   bottomSection: {
     flexDirection: 'row',
     justifyContent: 'center',

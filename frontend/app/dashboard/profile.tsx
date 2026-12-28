@@ -5,13 +5,13 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
+import { showAppAlert } from '../../lib/appAlert';
 
 interface ProfileMenuItem {
   id: string;
@@ -23,7 +23,7 @@ interface ProfileMenuItem {
 }
 
 export default function Profile() {
-  const { user, logout } = useAuthStore();
+  const { user, logout, isLoading } = useAuthStore();
 
   const profileMenuItems: ProfileMenuItem[] = [
     {
@@ -31,64 +31,36 @@ export default function Profile() {
       title: 'My Designs',
       icon: 'shirt-outline',
       color: '#32D74B',
-      action: () => router.push('/designs/my-designs'),
+      action: () => router.push('/designs/my-designs' as Href),
       showArrow: true,
     },
     {
       id: '2',
-      title: 'Payment Methods',
-      icon: 'card-outline',
+      title: 'Orders',
+      icon: 'bag-outline',
       color: '#FF9500',
-      action: () => Alert.alert('Coming Soon!', 'Payment settings are under development!'),
-      showArrow: true,
-    },
-    {
-      id: '3',
-      title: 'Shipping Addresses',
-      icon: 'location-outline',
-      color: '#5856D6',
-      action: () => Alert.alert('Coming Soon!', 'Address management is under development!'),
-      showArrow: true,
-    },
-    {
-      id: '4',
-      title: 'Privacy Settings',
-      icon: 'shield-outline',
-      color: '#FF3B30',
-      action: () => Alert.alert('Coming Soon!', 'Privacy settings are under development!'),
-      showArrow: true,
-    },
-    {
-      id: '5',
-      title: 'Help & Support',
-      icon: 'help-circle-outline',
-      color: '#8E8E93',
-      action: () => Alert.alert('Coming Soon!', 'Help center is under development!'),
+      action: () => router.push('/dashboard/orders' as Href),
       showArrow: true,
     },
   ];
 
+  const confirmLogout = async () => {
+    try {
+      await logout();
+      router.replace('/');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Please try again.';
+      showAppAlert('Logout Failed', message);
+    }
+  };
+
   const handleLogout = () => {
-    Alert.alert(
+    showAppAlert(
       'Logout',
       'Are you sure you want to logout?',
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await logout();
-              router.replace('/');
-            } catch (error) {
-              Alert.alert(
-                'Logout Failed',
-                error instanceof Error ? error.message : 'Please try again.'
-              );
-            }
-          },
-        },
+        { text: 'Logout', style: 'destructive', onPress: () => void confirmLogout() },
       ]
     );
   };
@@ -104,42 +76,27 @@ export default function Profile() {
         {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.avatarContainer}>
-            {(user as any)?.avatar ? (
-              <Image source={{ uri: (user as any).avatar }} style={styles.avatar} />
+            {user?.avatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.avatar} />
             ) : (
               <View style={styles.avatarPlaceholder}>
                 <Ionicons name="person" size={40} color="#fff" />
               </View>
             )}
-            <TouchableOpacity
-              style={styles.editAvatarButton}
-              onPress={() => Alert.alert('Coming Soon!', 'Avatar editing is under development!')}
-            >
-              <Ionicons name="camera" size={16} color="#007AFF" />
-            </TouchableOpacity>
           </View>
 
           <View style={styles.profileInfo}>
-            <Text style={styles.userName}>{user?.full_name || 'User Name'}</Text>
-            <Text style={styles.userEmail}>@{user?.username || 'username'}</Text>
-            <Text style={styles.userEmailAddress}>{user?.email || 'email@example.com'}</Text>
-          </View>
-
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>0</Text>
-              <Text style={styles.statLabel}>Designs</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>0</Text>
-              <Text style={styles.statLabel}>Orders</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>0</Text>
-              <Text style={styles.statLabel}>Followers</Text>
-            </View>
+            {user ? (
+              <>
+                <Text style={styles.userName}>{user.full_name}</Text>
+                <Text style={styles.userEmail}>@{user.username}</Text>
+                <Text style={styles.userEmailAddress}>{user.email}</Text>
+              </>
+            ) : (
+              <Text style={styles.userEmailAddress}>
+                {isLoading ? 'Loading profile...' : 'Sign in to view your profile.'}
+              </Text>
+            )}
           </View>
         </View>
 
@@ -187,19 +144,13 @@ const styles = StyleSheet.create({
   header: { backgroundColor: '#fff', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontSize: 28, fontWeight: 'bold', color: '#333' },
   profileCard: { backgroundColor: '#fff', marginHorizontal: 24, marginTop: 16, borderRadius: 16, padding: 24, alignItems: 'center' },
-  avatarContainer: { position: 'relative', marginBottom: 16 },
+  avatarContainer: { marginBottom: 16 },
   avatar: { width: 80, height: 80, borderRadius: 40 },
   avatarPlaceholder: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#007AFF', justifyContent: 'center', alignItems: 'center' },
-  editAvatarButton: { position: 'absolute', bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14, backgroundColor: '#F8F9FA', borderWidth: 2, borderColor: '#fff', justifyContent: 'center', alignItems: 'center' },
-  profileInfo: { alignItems: 'center', marginBottom: 24 },
+  profileInfo: { alignItems: 'center' },
   userName: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 4 },
   userEmail: { fontSize: 16, color: '#007AFF', marginBottom: 2 },
   userEmailAddress: { fontSize: 14, color: '#666' },
-  statsRow: { flexDirection: 'row', alignItems: 'center', width: '100%' },
-  statItem: { flex: 1, alignItems: 'center' },
-  statNumber: { fontSize: 20, fontWeight: 'bold', color: '#007AFF', marginBottom: 4 },
-  statLabel: { fontSize: 14, color: '#666' },
-  statDivider: { width: 1, height: 32, backgroundColor: '#E5E5E7' },
   section: { marginTop: 24, paddingHorizontal: 24 },
   sectionTitle: { fontSize: 20, fontWeight: '600', color: '#333', marginBottom: 16 },
   menuCard: { backgroundColor: '#fff', borderRadius: 16 },

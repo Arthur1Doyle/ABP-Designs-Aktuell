@@ -129,9 +129,6 @@ export default function Marketplace() {
             </TouchableOpacity>
           )}
         </View>
-        <TouchableOpacity style={styles.filterButton}>
-          <Ionicons name="options" size={20} color="#007AFF" />
-        </TouchableOpacity>
       </View>
 
       {/* Categories */}
@@ -252,14 +249,6 @@ const styles = StyleSheet.create({
   },
   clearButton: {
     padding: 4,
-  },
-  filterButton: {
-    width: 48,
-    height: 48,
-    backgroundColor: '#F0F8FF',
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   categoriesSection: {
     backgroundColor: '#fff',

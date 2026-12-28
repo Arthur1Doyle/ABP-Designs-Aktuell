@@ -6,7 +6,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
+import { showAppAlert } from '../../lib/appAlert';
 
 type Gender = 'male' | 'female';
 
@@ -50,17 +50,17 @@ export default function RegisterScreen() {
     const { email, username, password, confirmPassword, full_name, preferred_gender } = formData;
 
     if (!email || !username || !password || !full_name) {
-      Alert.alert('Error', 'Please fill in all required fields');
+      showAppAlert('Error', 'Please fill in all required fields');
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
+      showAppAlert('Error', 'Passwords do not match');
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters');
+      showAppAlert('Error', 'Password must be at least 6 characters');
       return;
     }
 
@@ -69,7 +69,7 @@ export default function RegisterScreen() {
       await register({ email, username, password, full_name, preferred_gender });
       router.replace('/dashboard');
     } catch (error) {
-      Alert.alert(
+      showAppAlert(
         'Registration Failed',
         error instanceof Error ? error.message : 'Please try again'
       );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -6,11 +6,11 @@ import {
   ScrollView,
   TouchableOpacity,
   Dimensions,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
+import { showAppAlert } from '../../lib/appAlert';
 
 const { width } = Dimensions.get('window');
 
@@ -20,8 +20,7 @@ interface DesignTool {
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
-  route?: string;
-  comingSoon?: boolean;
+  route: Href;
 }
 
 const designTools: DesignTool[] = [
@@ -44,23 +43,15 @@ const designTools: DesignTool[] = [
   {
     id: '3',
     title: '3D Design Studio',
-    description: 'Create 3D clothing models',
+    description: 'Preview saved designs',
     icon: 'cube',
     color: '#FF3B30',
-    comingSoon: true,
-  },
-  {
-    id: '4',
-    title: 'Pattern Designer',
-    description: 'Design custom patterns',
-    icon: 'grid',
-    color: '#FF9500',
-    comingSoon: true,
+    route: '/3d-studio',
   },
   {
     id: '5',
     title: 'Color Palette',
-    description: 'Advanced color tools',
+    description: 'Choose design colors',
     icon: 'color-palette',
     color: '#5856D6',
     route: '/design/create',
@@ -68,7 +59,7 @@ const designTools: DesignTool[] = [
   {
     id: '6',
     title: 'Size Calculator',
-    description: 'Precise measurements',
+    description: 'Add measurements',
     icon: 'resize',
     color: '#FF2D92',
     route: '/design/create',
@@ -76,7 +67,7 @@ const designTools: DesignTool[] = [
   {
     id: '7',
     title: 'Fabric Library',
-    description: 'Browse fabric types',
+    description: 'Choose a fabric',
     icon: 'library',
     color: '#34C759',
     route: '/design/create',
@@ -84,40 +75,20 @@ const designTools: DesignTool[] = [
   {
     id: '8',
     title: 'AR Preview',
-    description: 'Try on with camera',
+    description: 'Preview a saved design',
     icon: 'camera',
     color: '#FF6B00',
-    comingSoon: true,
+    route: '/ar-tryon',
   },
 ];
 
-const recentProjects = [
-  { id: '1', name: 'Summer Dress', progress: 65, lastModified: '2 hours ago' },
-  { id: '2', name: 'Casual Shirt', progress: 40, lastModified: '1 day ago' },
-  { id: '3', name: 'Denim Jacket', progress: 80, lastModified: '3 days ago' },
-];
-
 export default function DesignStudio() {
-  const [selectedTool, setSelectedTool] = useState<string | null>(null);
-
   const handleToolPress = (tool: DesignTool) => {
-    if (tool.comingSoon) {
-      Alert.alert(
-        'Coming Soon! 🚀',
-        `${tool.title} is currently under development. We're working hard to bring you this amazing feature!\n\nFor now, try creating a new design with the basic tools available.`,
-        [{ text: 'Got it!', style: 'default' }]
-      );
-    } else if (tool.route) {
-      setSelectedTool(tool.id);
-      router.push(tool.route as any);
-    } else {
-      setSelectedTool(tool.id);
-      router.push('/design/create');
-    }
+    router.push(tool.route);
   };
 
   const showDataInfo = () => {
-    Alert.alert(
+    showAppAlert(
       'Where Your Data is Stored 📊',
       `Fashion Forge uses MongoDB to store all your data:
 
@@ -193,19 +164,11 @@ All data is securely stored and backed up!`,
             {designTools.map((tool) => (
               <TouchableOpacity
                 key={tool.id}
-                style={[
-                  styles.toolCard,
-                  selectedTool === tool.id && styles.toolCardSelected,
-                ]}
+                style={styles.toolCard}
                 onPress={() => handleToolPress(tool)}
               >
                 <View style={[styles.toolIcon, { backgroundColor: `${tool.color}15` }]}>
                   <Ionicons name={tool.icon} size={24} color={tool.color} />
-                  {tool.comingSoon && (
-                    <View style={styles.comingSoonBadge}>
-                      <Text style={styles.comingSoonText}>Soon</Text>
-                    </View>
-                  )}
                 </View>
                 <Text style={styles.toolTitle}>{tool.title}</Text>
                 <Text style={styles.toolDescription}>{tool.description}</Text>
@@ -274,7 +237,7 @@ All data is securely stored and backed up!`,
           <View style={styles.tipsContainer}>
             <TouchableOpacity 
               style={styles.tipCard}
-              onPress={() => Alert.alert('Quick Tip! 💡', 'Start with basic measurements and fabric selection. You can always edit your designs later!')}
+              onPress={() => showAppAlert('Quick Tip! 💡', 'Start with basic measurements and fabric selection. You can always edit your designs later!')}
             >
               <Ionicons name="bulb" size={24} color="#FF9500" />
               <View style={styles.tipContent}>
@@ -287,13 +250,13 @@ All data is securely stored and backed up!`,
             
             <TouchableOpacity 
               style={styles.tipCard}
-              onPress={() => Alert.alert('Coming Soon! 🎥', 'Video tutorials are being created to help you master the design tools!')}
+              onPress={() => router.push('/design/create')}
             >
-              <Ionicons name="play-circle" size={24} color="#32D74B" />
+              <Ionicons name="resize-outline" size={24} color="#32D74B" />
               <View style={styles.tipContent}>
-                <Text style={styles.tipTitle}>Video Tutorials</Text>
+                <Text style={styles.tipTitle}>Measurements</Text>
                 <Text style={styles.tipDescription}>
-                  Step-by-step design guides
+                  Add measurements to a new design
                 </Text>
               </View>
             </TouchableOpacity>
@@ -416,10 +379,6 @@ const styles = StyleSheet.create({
     elevation: 3,
     position: 'relative',
   },
-  toolCardSelected: {
-    borderWidth: 2,
-    borderColor: '#007AFF',
-  },
   toolIcon: {
     width: 48,
     height: 48,
@@ -428,20 +387,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
     position: 'relative',
-  },
-  comingSoonBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    backgroundColor: '#FF3B30',
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  comingSoonText: {
-    color: '#fff',
-    fontSize: 8,
-    fontWeight: '600',
   },
   toolTitle: {
     fontSize: 16,

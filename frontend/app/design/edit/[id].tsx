@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Switch,
@@ -14,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { ApiError, apiRequest } from '../../../lib/apiClient';
 import { useAuthStore } from '../../../store/authStore';
+import { showAppAlert } from '../../../lib/appAlert';
 
 interface Design {
   id: string;
@@ -94,7 +94,7 @@ export default function EditDesign() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(design),
       });
-      Alert.alert('Saved', 'Your design has been updated.');
+      showAppAlert('Saved', 'Your design has been updated.');
       router.back();
     } catch (requestError) {
       setError(

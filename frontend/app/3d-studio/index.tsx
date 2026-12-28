@@ -6,8 +6,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
-  Alert,
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,8 +14,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ApiError, apiRequest } from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
-
-const { width } = Dimensions.get('window');
+import { showAppAlert } from '../../lib/appAlert';
 
 interface StudioDesign {
   id: string;
@@ -104,49 +101,11 @@ const bodyModels: BodyModel[] = [
   },
 ];
 
-// 3D Design Tools
-const designTools = [
-  {
-    id: '1',
-    title: 'Fabric Simulation',
-    description: 'Real-time fabric physics',
-    icon: 'layers-outline',
-    color: '#FF6B6B',
-    implemented: false,
-  },
-  {
-    id: '2',
-    title: 'Fit Analysis',
-    description: 'AI-powered fit prediction',
-    icon: 'analytics-outline',
-    color: '#4ECDC4',
-    implemented: false,
-  },
-  {
-    id: '3',
-    title: 'Lighting Studio',
-    description: 'Professional 3D lighting',
-    icon: 'sunny-outline',
-    color: '#45B7D1',
-    implemented: false,
-  },
-  {
-    id: '4',
-    title: 'Texture Painter',
-    description: 'Paint directly on 3D model',
-    icon: 'brush-outline',
-    color: '#96CEB4',
-    implemented: false,
-  },
-];
-
 export default function ThreeDStudio() {
   const { designId: designIdParam } = useLocalSearchParams<{ designId?: string | string[] }>();
   const designId = Array.isArray(designIdParam) ? designIdParam[0] : designIdParam;
   const token = useAuthStore(state => state.token);
   const [selectedModel, setSelectedModel] = useState<string>('1');
-  const [activeView, setActiveView] = useState<'front' | 'back' | 'side'>('front');
-  const [selectedTool, setSelectedTool] = useState<string | null>(null);
   const [design, setDesign] = useState<StudioDesign | null>(null);
   const [loadingDesign, setLoadingDesign] = useState(Boolean(designId));
   const [savingDesign, setSavingDesign] = useState(false);
@@ -226,7 +185,7 @@ export default function ThreeDStudio() {
         }
       );
       setDesign(savedDesign);
-      Alert.alert('Saved', 'Your design has been updated.');
+      showAppAlert('Saved', 'Your design has been updated.');
     } catch (error) {
       setDesignError(
         error instanceof ApiError ? error.message : 'Unable to save this design. Please try again.'
@@ -236,35 +195,7 @@ export default function ThreeDStudio() {
     }
   };
 
-  const handleModelSelect = (modelId: string) => {
-    setSelectedModel(modelId);
-    const model = bodyModels.find(m => m.id === modelId);
-    Alert.alert(
-      'Sample Avatar Selected',
-      `Selected: ${model?.name}\n\nThis silhouette is illustrative. The preview uses measurements from the selected saved design.`,
-      [
-        { text: 'Customize', onPress: () => {} },
-        { text: 'Start Design', onPress: () => router.push('/design/create') },
-      ]
-    );
-  };
-
-  const handleToolPress = (tool: any) => {
-    setSelectedTool(tool.id);
-    if (tool.implemented) {
-      Alert.alert(
-        `${tool.title} Active! ⚡`,
-        `This tool is ready to use:\n\n${tool.description}\n\nFeatures:\n• Real-time rendering\n• Interactive controls\n• Professional results\n\nSelect a body model to begin!`,
-        [{ text: 'Got it!' }]
-      );
-    } else {
-      Alert.alert(
-        `${tool.title} - Coming Soon! 🚧`,
-        `This advanced tool is being developed:\n\n${tool.description}\n\nWill include:\n• Professional-grade features\n• Advanced 3D rendering\n• Export capabilities`,
-        [{ text: 'Notify Me' }]
-      );
-    }
-  };
+  const handleModelSelect = (modelId: string) => setSelectedModel(modelId);
 
   // SVG Body Visualization Component
   const BodyVisualization = ({ model }: { model: BodyModel }) => (
@@ -308,7 +239,7 @@ export default function ThreeDStudio() {
             <Text style={styles.title}>3D Body Studio</Text>
             <TouchableOpacity 
               style={styles.infoButton}
-              onPress={() => Alert.alert('3D Studio Info', 'The preview uses an illustrative body silhouette. Selected design colors and measurements come from your saved design.')}
+              onPress={() => showAppAlert('3D Studio Info', 'The preview uses an illustrative body silhouette. Selected design colors and measurements come from your saved design.')}
             >
               <Ionicons name="information-circle-outline" size={24} color="#fff" />
             </TouchableOpacity>
@@ -419,28 +350,6 @@ export default function ThreeDStudio() {
               </View>
             )}
 
-            {/* View Controls */}
-            <View style={styles.viewControls}>
-              {(['front', 'side', 'back'] as const).map((view) => (
-                <TouchableOpacity
-                  key={view}
-                  style={[
-                    styles.viewButton,
-                    activeView === view && styles.viewButtonActive,
-                  ]}
-                  onPress={() => setActiveView(view)}
-                >
-                  <Text
-                    style={[
-                      styles.viewButtonText,
-                      activeView === view && styles.viewButtonTextActive,
-                    ]}
-                  >
-                    {view.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
           </View>
 
           {/* 3D Body Models Selection */}
@@ -482,44 +391,6 @@ export default function ThreeDStudio() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-          </View>
-
-          {/* 3D Design Tools */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Additional 3D Tools</Text>
-            <Text style={styles.sectionDescription}>
-              Advanced simulation tools are not connected yet
-            </Text>
-            <View style={styles.toolsGrid}>
-              {designTools.map((tool) => (
-                <TouchableOpacity
-                  key={tool.id}
-                  style={[
-                    styles.toolCard,
-                    selectedTool === tool.id && styles.toolCardSelected,
-                  ]}
-                  onPress={() => handleToolPress(tool)}
-                >
-                  <LinearGradient
-                    colors={[tool.color, `${tool.color}CC`]}
-                    style={styles.toolCardGradient}
-                  >
-                    <Ionicons name={tool.icon as any} size={32} color="#fff" />
-                    <Text style={styles.toolTitle}>{tool.title}</Text>
-                    <Text style={styles.toolDescription}>{tool.description}</Text>
-                    {tool.implemented ? (
-                      <View style={styles.readyBadge}>
-                        <Text style={styles.readyText}>READY</Text>
-                      </View>
-                    ) : (
-                      <View style={styles.soonBadge}>
-                        <Text style={styles.soonText}>SOON</Text>
-                      </View>
-                    )}
-                  </LinearGradient>
-                </TouchableOpacity>
-              ))}
-            </View>
           </View>
 
           <View style={styles.bottomPadding} />
@@ -632,29 +503,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#fff',
     fontWeight: '500',
-  },
-  viewControls: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 12,
-    padding: 4,
-  },
-  viewButton: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  viewButtonActive: {
-    backgroundColor: 'rgba(255,255,255,0.3)',
-  },
-  viewButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
-  },
-  viewButtonTextActive: {
-    color: '#fff',
   },
   section: {
     paddingHorizontal: 24,
@@ -811,66 +659,6 @@ const styles = StyleSheet.create({
     color: '#666',
     textAlign: 'center',
     marginBottom: 2,
-  },
-  toolsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  toolCard: {
-    width: (width - 72) / 2,
-    height: 120,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  toolCardSelected: {
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
-  toolCardGradient: {
-    flex: 1,
-    padding: 16,
-    justifyContent: 'space-between',
-    position: 'relative',
-  },
-  toolTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 4,
-  },
-  toolDescription: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.9)',
-    marginBottom: 8,
-  },
-  readyBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: '#34C759',
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  readyText: {
-    fontSize: 8,
-    fontWeight: 'bold',
-    color: '#fff',
-  },
-  soonBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: '#FF9500',
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  soonText: {
-    fontSize: 8,
-    fontWeight: 'bold',
-    color: '#fff',
   },
   bottomPadding: {
     height: 32,
