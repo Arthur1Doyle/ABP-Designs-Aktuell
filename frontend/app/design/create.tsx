@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,8 +16,6 @@ import { router } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ApiError, apiRequest } from '../../lib/apiClient';
-
-const { width } = Dimensions.get('window');
 
 const fabricTypes = [
   { value: 'cotton', label: 'Cotton', icon: 'leaf-outline' },
@@ -47,16 +44,15 @@ const colorOptions = [
 export default function CreateDesign() {
   const { user } = useAuthStore();
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [designData, setDesignData] = useState({
     name: '',
     description: '',
-    clothing_type: 'shirt',
-    fabric_type: 'cotton',
-    colors: {
-      primary_color: '#FF6B6B',
-      secondary_color: '#4ECDC4',
-    },
+    category: 'shirt',
+    fabric: 'cotton',
+    primary_color: '#FF6B6B',
+    secondary_color: '#4ECDC4',
     measurements: {
       chest: 90,
       waist: 75,
@@ -66,16 +62,17 @@ export default function CreateDesign() {
       inseam: 75,
       length: 65,
     },
-    is_public: false,
-    price: 0,
+    visibility: 'private' as const,
   });
 
   const handleCreateDesign = async () => {
     if (!designData.name.trim()) {
+      setErrorMessage('Please enter a design name.');
       Alert.alert('Error', 'Please enter a design name');
       return;
     }
 
+    setErrorMessage(null);
     setLoading(true);
 
     try {
@@ -94,9 +91,13 @@ export default function CreateDesign() {
         ]
       );
     } catch (error) {
+      const message = error instanceof ApiError
+        ? error.message
+        : 'Network error. Please try again.';
+      setErrorMessage(message);
       Alert.alert(
         'Error',
-        error instanceof ApiError ? error.message : 'Network error. Please try again.'
+        message
       );
     } finally {
       setLoading(false);
@@ -104,6 +105,7 @@ export default function CreateDesign() {
   };
 
   const resetForm = () => {
+    setErrorMessage(null);
     setDesignData({
       ...designData,
       name: '',
@@ -124,10 +126,7 @@ export default function CreateDesign() {
   };
 
   const updateColor = (type: 'primary_color' | 'secondary_color', color: string) => {
-    setDesignData(prev => ({
-      ...prev,
-      colors: { ...prev.colors, [type]: color }
-    }));
+    setDesignData(prev => ({ ...prev, [type]: color }));
   };
 
   const handleBackPress = () => {
@@ -166,6 +165,12 @@ export default function CreateDesign() {
                 </LinearGradient>
               </TouchableOpacity>
             </View>
+
+            {errorMessage && (
+              <Text accessibilityRole="alert" style={styles.errorMessage}>
+                {errorMessage}
+              </Text>
+            )}
 
             <View style={styles.content}>
               {/* Basic Info Section */}
@@ -207,20 +212,20 @@ export default function CreateDesign() {
                         key={type.value}
                         style={[
                           styles.optionCard,
-                          designData.clothing_type === type.value && styles.optionCardSelected,
+                          designData.category === type.value && styles.optionCardSelected,
                         ]}
-                        onPress={() => updateDesignData('clothing_type', type.value)}
+                          onPress={() => updateDesignData('category', type.value)}
                         activeOpacity={0.8}
                       >
                         <Ionicons
                           name={type.icon as any}
                           size={32}
-                          color={designData.clothing_type === type.value ? '#667eea' : '#666'}
+                          color={designData.category === type.value ? '#667eea' : '#666'}
                         />
                         <Text
                           style={[
                             styles.optionText,
-                            designData.clothing_type === type.value && styles.optionTextSelected,
+                            designData.category === type.value && styles.optionTextSelected,
                           ]}
                         >
                           {type.label}
@@ -241,20 +246,20 @@ export default function CreateDesign() {
                         key={fabric.value}
                         style={[
                           styles.optionCard,
-                          designData.fabric_type === fabric.value && styles.optionCardSelected,
+                          designData.fabric === fabric.value && styles.optionCardSelected,
                         ]}
-                        onPress={() => updateDesignData('fabric_type', fabric.value)}
+                          onPress={() => updateDesignData('fabric', fabric.value)}
                         activeOpacity={0.8}
                       >
                         <Ionicons
                           name={fabric.icon as any}
                           size={32}
-                          color={designData.fabric_type === fabric.value ? '#667eea' : '#666'}
+                          color={designData.fabric === fabric.value ? '#667eea' : '#666'}
                         />
                         <Text
                           style={[
                             styles.optionText,
-                            designData.fabric_type === fabric.value && styles.optionTextSelected,
+                            designData.fabric === fabric.value && styles.optionTextSelected,
                           ]}
                         >
                           {fabric.label}
@@ -279,7 +284,7 @@ export default function CreateDesign() {
                           style={[
                             styles.colorOption,
                             { backgroundColor: color },
-                            designData.colors.primary_color === color && styles.colorOptionSelected,
+                            designData.primary_color === color && styles.colorOptionSelected,
                           ]}
                           onPress={() => updateColor('primary_color', color)}
                           activeOpacity={0.8}
@@ -297,7 +302,7 @@ export default function CreateDesign() {
                           style={[
                             styles.colorOption,
                             { backgroundColor: color },
-                            designData.colors.secondary_color === color && styles.colorOptionSelected,
+                            designData.secondary_color === color && styles.colorOptionSelected,
                           ]}
                           onPress={() => updateColor('secondary_color', color)}
                           activeOpacity={0.8}
@@ -373,6 +378,12 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     marginHorizontal: 16,
+  },
+  errorMessage: {
+    marginHorizontal: 24,
+    color: '#B42318',
+    fontSize: 14,
+    fontWeight: '500',
   },
   saveButton: {
     borderRadius: 22,

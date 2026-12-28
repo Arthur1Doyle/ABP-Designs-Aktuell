@@ -39,7 +39,7 @@ const quickActions: QuickAction[] = [
     description: 'View in 3D',
     icon: 'cube',
     color: '#FF3B30',
-    route: '/design/preview',
+    route: '/3d-studio',
   },
   {
     id: '3',
@@ -47,7 +47,7 @@ const quickActions: QuickAction[] = [
     description: 'Camera preview',
     icon: 'camera',
     color: '#FF9500',
-    route: '/ar-preview',
+    route: '/ar-tryeon',
   },
   {
     id: '4',
@@ -55,7 +55,7 @@ const quickActions: QuickAction[] = [
     description: 'Manage designs',
     icon: 'shirt',
     color: '#32D74B',
-    route: '/designs',
+    route: '/designs/my-designs',
   },
 ];
 
@@ -115,14 +115,7 @@ export default function DashboardHome() {
               <TouchableOpacity
                 key={action.id}
                 style={styles.quickActionCard}
-                onPress={() => {
-                  // For now, show coming soon for complex features
-                  if (action.route.includes('design') || action.route.includes('ar')) {
-                    alert('Coming Soon!');
-                  } else {
-                    router.push(action.route as any);
-                  }
-                }}
+                onPress={() => router.push(action.route as any)}
               >
                 <View style={[styles.quickActionIcon, { backgroundColor: `${action.color}15` }]}>
                   <Ionicons name={action.icon} size={28} color={action.color} />
@@ -138,7 +131,7 @@ export default function DashboardHome() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recent Designs</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/designs/my-designs')}>
               <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
           </View>
@@ -152,7 +145,7 @@ export default function DashboardHome() {
               </Text>
               <TouchableOpacity
                 style={styles.createButton}
-                onPress={() => alert('Design Studio coming soon!')}
+                onPress={() => router.push('/design/create')}
               >
                 <Text style={styles.createButtonText}>Create Your First Design</Text>
               </TouchableOpacity>

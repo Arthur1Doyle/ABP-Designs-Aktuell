@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Alert,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,19 +16,16 @@ import { ApiError, apiRequest } from '../../lib/apiClient';
 
 interface Design {
   id: string;
+  owner_id: string;
   name: string;
   description: string;
-  clothing_type: string;
-  fabric_type: string;
-  colors: {
-    primary_color: string;
-    secondary_color: string;
-  };
+  category: string;
+  fabric: string;
+  primary_color: string;
+  secondary_color: string;
   measurements: Record<string, number>;
-  is_public: boolean;
-  likes: number;
-  views: number;
-  price?: number;
+  visibility: 'private' | 'public';
+  version: number;
   created_at: string;
   updated_at: string;
 }
@@ -48,32 +44,55 @@ export default function MyDesigns() {
   const [designs, setDesigns] = useState<Design[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  const loadDesigns = useCallback(async (isRefresh = false) => {
+    const currentRequest = ++requestId.current;
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    if (!token) {
+      setDesigns([]);
+      setLoadError(null);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    setLoadError(null);
+    try {
+      const data = await apiRequest<Design[]>('/api/designs', { token });
+      if (currentRequest === requestId.current) {
+        setDesigns(data);
+        setLoadError(null);
+      }
+    } catch (error) {
+      if (currentRequest === requestId.current) {
+        setLoadError(
+          error instanceof ApiError ? error.message : 'Network error. Please try again.'
+        );
+        Alert.alert(
+          'Error',
+          error instanceof ApiError ? error.message : 'Network error. Please try again.'
+        );
+      }
+    } finally {
+      if (currentRequest === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [token]);
 
   useEffect(() => {
-    loadDesigns();
-  }, []);
-
-  const loadDesigns = async () => {
-    if (!token) return;
-    
-    try {
-      const data = await apiRequest<Design[]>('/api/designs');
-      setDesigns(data);
-    } catch (error) {
-      Alert.alert(
-        'Error',
-        error instanceof ApiError ? error.message : 'Network error. Please try again.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadDesigns();
-    setRefreshing(false);
-  };
+    setDesigns([]);
+    void loadDesigns();
+    return () => {
+      requestId.current += 1;
+    };
+  }, [loadDesigns]);
 
   const handleDeleteDesign = (designId: string, designName: string) => {
     Alert.alert(
@@ -113,7 +132,7 @@ export default function MyDesigns() {
 
 🏗️ Database: MongoDB Atlas
 📁 Collection: "designs"
-🔒 User ID: ${user?.id}
+🔒 Owner: ${user?.email}
 📍 Server: FastAPI Backend
 🌐 URL: EXPO_PUBLIC_BACKEND_URL
 
@@ -122,7 +141,7 @@ Each design includes:
 • Clothing & fabric types
 • Color schemes
 • Precise measurements
-• Marketplace settings
+• Private/public visibility
 • Creation/update timestamps
 
 Total designs: ${designs.length}`,
@@ -145,7 +164,7 @@ Total designs: ${designs.length}`,
         <View style={styles.designInfo}>
           <View style={styles.designTitleRow}>
             <Ionicons
-              name={clothingTypeIcons[design.clothing_type] as any}
+              name={clothingTypeIcons[design.category] as any}
               size={24}
               color="#007AFF"
             />
@@ -169,19 +188,19 @@ Total designs: ${designs.length}`,
           <View style={styles.detailItem}>
             <Text style={styles.detailLabel}>Type</Text>
             <Text style={styles.detailValue}>
-              {design.clothing_type.charAt(0).toUpperCase() + design.clothing_type.slice(1)}
+              {design.category.charAt(0).toUpperCase() + design.category.slice(1)}
             </Text>
           </View>
           <View style={styles.detailItem}>
             <Text style={styles.detailLabel}>Fabric</Text>
             <Text style={styles.detailValue}>
-              {design.fabric_type.charAt(0).toUpperCase() + design.fabric_type.slice(1)}
+              {design.fabric.charAt(0).toUpperCase() + design.fabric.slice(1)}
             </Text>
           </View>
           <View style={styles.detailItem}>
             <Text style={styles.detailLabel}>Status</Text>
-            <Text style={[styles.detailValue, { color: design.is_public ? '#32D74B' : '#666' }]}>
-              {design.is_public ? 'Public' : 'Private'}
+            <Text style={[styles.detailValue, { color: design.visibility === 'public' ? '#32D74B' : '#666' }]}>
+              {design.visibility === 'public' ? 'Public' : 'Private'}
             </Text>
           </View>
         </View>
@@ -191,10 +210,10 @@ Total designs: ${designs.length}`,
           <Text style={styles.detailLabel}>Colors:</Text>
           <View style={styles.colorPreviews}>
             <View
-              style={[styles.colorPreview, { backgroundColor: design.colors.primary_color }]}
+              style={[styles.colorPreview, { backgroundColor: design.primary_color }]}
             />
             <View
-              style={[styles.colorPreview, { backgroundColor: design.colors.secondary_color }]}
+              style={[styles.colorPreview, { backgroundColor: design.secondary_color }]}
             />
           </View>
         </View>
@@ -202,19 +221,9 @@ Total designs: ${designs.length}`,
         {/* Stats */}
         <View style={styles.statsRow}>
           <View style={styles.statItem}>
-            <Ionicons name="heart" size={16} color="#FF3B30" />
-            <Text style={styles.statText}>{design.likes}</Text>
+            <Ionicons name="git-branch-outline" size={16} color="#666" />
+            <Text style={styles.statText}>Version {design.version}</Text>
           </View>
-          <View style={styles.statItem}>
-            <Ionicons name="eye" size={16} color="#666" />
-            <Text style={styles.statText}>{design.views}</Text>
-          </View>
-          {design.is_public && design.price && (
-            <View style={styles.statItem}>
-              <Ionicons name="pricetag" size={16} color="#32D74B" />
-              <Text style={styles.statText}>${design.price}</Text>
-            </View>
-          )}
         </View>
       </View>
 
@@ -223,6 +232,13 @@ Total designs: ${designs.length}`,
         <Text style={styles.dateText}>
           Created: {formatDate(design.created_at)}
         </Text>
+        <TouchableOpacity
+          onPress={() => router.push(`/design/edit/${design.id}` as any)}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${design.name}`}
+        >
+          <Text style={styles.editText}>Edit</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -265,12 +281,22 @@ Total designs: ${designs.length}`,
         style={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => loadDesigns(true)} />
         }
       >
         {loading ? (
           <View style={styles.loadingContainer}>
             <Text style={styles.loadingText}>Loading your designs...</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.loadErrorText}>{loadError}</Text>
+            <TouchableOpacity
+              style={styles.createButton}
+              onPress={() => loadDesigns()}
+            >
+              <Text style={styles.createButtonText}>Try Again</Text>
+            </TouchableOpacity>
           </View>
         ) : designs.length === 0 ? (
           <View style={styles.emptyState}>
@@ -363,6 +389,11 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 16,
     color: '#666',
+  },
+  loadErrorText: {
+    color: '#B42318',
+    textAlign: 'center',
+    marginBottom: 16,
   },
   designsList: {
     padding: 24,
@@ -466,6 +497,11 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 12,
     color: '#666',
+  },
+  editText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#007AFF',
   },
   emptyState: {
     alignItems: 'center',

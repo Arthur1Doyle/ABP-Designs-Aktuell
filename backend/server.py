@@ -2,19 +2,21 @@ import ipaddress
 import logging
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
-from typing import Literal
+from typing import Any, Literal
 
 import jwt
 import uvicorn
+from bson import ObjectId
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from passlib.context import CryptContext
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
@@ -63,6 +65,7 @@ client = MongoClient(
 )
 db = client[os.getenv("DB_NAME", "users_db")]
 users_collection = db["users"]
+designs_collection = db["designs"]
 password_context = CryptContext(schemes=["argon2"], deprecated="auto")
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -71,7 +74,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=get_local_cors_origins(),
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -105,6 +108,110 @@ class RegisterModel(BaseModel):
 class LoginModel(BaseModel):
     email: EmailStr
     password: str
+
+
+class DesignCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    category: str = Field(min_length=1, max_length=100)
+    fabric: str = Field(min_length=1, max_length=100)
+    primary_color: str = "#FF6B6B"
+    secondary_color: str = "#4ECDC4"
+    measurements: dict[str, float] = Field(default_factory=dict)
+    visibility: Literal["private", "public"] = "private"
+
+
+class DesignUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=100)
+    fabric: str | None = Field(default=None, min_length=1, max_length=100)
+    primary_color: str | None = None
+    secondary_color: str | None = None
+    measurements: dict[str, float] | None = None
+    visibility: Literal["private", "public"] | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null_values(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("Design fields cannot be null")
+        return value
+
+
+class DesignResponse(BaseModel):
+    id: str
+    owner_id: str
+    name: str
+    description: str
+    category: str
+    fabric: str
+    primary_color: str
+    secondary_color: str
+    measurements: dict[str, float]
+    visibility: Literal["private", "public"]
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict[str, Any]:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="Bearer token required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=["HS256"])
+    except jwt.ExpiredSignatureError as error:
+        raise HTTPException(status_code=401, detail="Token expired") from error
+    except jwt.InvalidTokenError as error:
+        raise HTTPException(status_code=401, detail="Invalid token") from error
+
+    email = payload.get("sub")
+    if not isinstance(email, str):
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = users_collection.find_one({"email": email})
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    return user
+
+
+def serialize_design(design: dict[str, Any]) -> DesignResponse:
+    return DesignResponse(
+        id=str(design["_id"]),
+        owner_id=design["owner_id"],
+        name=design["name"],
+        description=design["description"],
+        category=design["category"],
+        fabric=design["fabric"],
+        primary_color=design["primary_color"],
+        secondary_color=design["secondary_color"],
+        measurements=design["measurements"],
+        visibility=design["visibility"],
+        version=design["version"],
+        created_at=design["created_at"],
+        updated_at=design["updated_at"],
+    )
+
+
+def get_owned_design(design_id: str, owner_id: str) -> dict[str, Any]:
+    if not ObjectId.is_valid(design_id):
+        raise HTTPException(status_code=404, detail="Design not found")
+
+    design = designs_collection.find_one({"_id": ObjectId(design_id)})
+    if not design:
+        raise HTTPException(status_code=404, detail="Design not found")
+    if design["owner_id"] != owner_id:
+        raise HTTPException(status_code=403, detail="You do not own this design")
+    return design
 
 
 def create_token(email: str) -> str:
@@ -183,6 +290,77 @@ async def me(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_s
     if not user:
         raise HTTPException(status_code=401, detail="Invalid token")
     return get_user_data(user)
+
+
+@app.post("/api/designs", response_model=DesignResponse, status_code=201)
+async def create_design(
+    data: DesignCreate, user: dict[str, Any] = Depends(get_current_user)
+):
+    now = datetime.now(timezone.utc)
+    design = data.model_dump()
+    design.update(
+        {
+            "owner_id": str(user["_id"]),
+            "version": 1,
+            "created_at": now,
+            "updated_at": now,
+        }
+    )
+    result = designs_collection.insert_one(design)
+    design["_id"] = result.inserted_id
+    return serialize_design(design)
+
+
+@app.get("/api/designs", response_model=list[DesignResponse])
+async def list_designs(user: dict[str, Any] = Depends(get_current_user)):
+    designs = designs_collection.find({"owner_id": str(user["_id"])}).sort(
+        "created_at", -1
+    )
+    return [serialize_design(design) for design in designs]
+
+
+@app.get("/api/designs/{design_id}", response_model=DesignResponse)
+async def read_design(design_id: str, user: dict[str, Any] = Depends(get_current_user)):
+    design = get_owned_design(design_id, str(user["_id"]))
+    return serialize_design(design)
+
+
+@app.patch("/api/designs/{design_id}", response_model=DesignResponse)
+async def update_design(
+    design_id: str,
+    data: DesignUpdate,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    design = get_owned_design(design_id, str(user["_id"]))
+    updates = data.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=422, detail="At least one design field must be provided"
+        )
+
+    updates["updated_at"] = datetime.now(timezone.utc)
+    designs_collection.update_one(
+        {"_id": design["_id"], "owner_id": str(user["_id"])},
+        {"$set": updates, "$inc": {"version": 1}},
+    )
+    updated_design = designs_collection.find_one(
+        {"_id": design["_id"], "owner_id": str(user["_id"])}
+    )
+    if not updated_design:
+        raise HTTPException(status_code=404, detail="Design not found")
+    return serialize_design(updated_design)
+
+
+@app.delete("/api/designs/{design_id}", status_code=204)
+async def delete_design(
+    design_id: str, user: dict[str, Any] = Depends(get_current_user)
+):
+    design = get_owned_design(design_id, str(user["_id"]))
+    result = designs_collection.delete_one(
+        {"_id": design["_id"], "owner_id": str(user["_id"])}
+    )
+    if result.deleted_count != 1:
+        raise HTTPException(status_code=404, detail="Design not found")
 
 
 if __name__ == "__main__":
