@@ -10,7 +10,7 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Configure the backend URL in `.env` using `EXPO_PUBLIC_BACKEND_URL`. The backend must allow the local web origins in `backend/.env` via `CORS_ORIGINS`.
+2. Configure the backend origin in `.env` using `EXPO_PUBLIC_BACKEND_URL` (for local development, `http://localhost:8000`). Do not include `/api`; API paths already include that prefix. The backend must allow the local web origins in `backend/.env` via `CORS_ORIGINS`.
 
 3. Start the app
 
